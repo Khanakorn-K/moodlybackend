@@ -10,6 +10,7 @@ import (
 	"moodly/internal/middlewares"
 	"moodly/internal/repositoriesImpl"
 	"moodly/internal/services"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -17,16 +18,18 @@ import (
 )
 
 func RegisterRoutes(r *gin.Engine) {
+	secret := os.Getenv("JWT_SECRET")
 	r.GET(
 		"/swagger/*any",
 		ginSwagger.WrapHandler(swaggerFiles.Handler),
 	)
 	registerAuthRoutes(r)
-	registerMoodLogsRoutes(r)
-	registerCustomCauseRoutes(r)
-	registerInsightRoutes(r)
-	registerOverviewRoutes(r)
+	registerMoodLogsRoutes(r, secret)
+	registerCustomCauseRoutes(r, secret)
+	registerInsightRoutes(r, secret)
+	registerOverviewRoutes(r, secret)
 }
+
 func registerAuthRoutes(r *gin.Engine) {
 	authRepo := repositoriesImpl.NewAuthRepositoryImpl(initializers.DB)
 	authService := services.NewAuthService(authRepo)
@@ -41,13 +44,13 @@ func registerAuthRoutes(r *gin.Engine) {
 	auth.POST("/oauth/google", authController.HandleOAuthGoogleLogin)
 }
 
-func registerMoodLogsRoutes(r *gin.Engine) {
+func registerMoodLogsRoutes(r *gin.Engine, secret string) {
 	moodLogsRepo := repositoriesImpl.NewMoodLogsRepository(initializers.DB)
 	moodLogsService := services.NewMoodLogsService(moodLogsRepo)
 	moodLogsController := moodlogscontroller.NewMoodLogsController(moodLogsService)
 
 	mood := r.Group("/mood-logs")
-	mood.Use(middlewares.AuthMiddleware())
+	mood.Use(middlewares.AuthMiddleware(secret))
 
 	mood.POST("/create-mood-log", moodLogsController.CreateMoodLog)
 	mood.GET("/get-mood-logs", moodLogsController.GetMoodLogsByDate)
@@ -55,13 +58,13 @@ func registerMoodLogsRoutes(r *gin.Engine) {
 	mood.DELETE("/delete-mood-log/:id", moodLogsController.DeleteMoodLog)
 }
 
-func registerCustomCauseRoutes(r *gin.Engine) {
+func registerCustomCauseRoutes(r *gin.Engine, secret string) {
 	customCauseRepo := repositoriesImpl.NewCustomCauseRepositoryImpl(initializers.DB)
 	customCauseService := services.NewCustomCauseService(customCauseRepo)
 	customCauseController := customercontroller.NewCustomCauseController(customCauseService)
 
 	cause := r.Group("/custom-causes")
-	cause.Use(middlewares.AuthMiddleware())
+	cause.Use(middlewares.AuthMiddleware(secret))
 
 	cause.POST("/create-custom-cause", customCauseController.CreateCause)
 	cause.GET("/get-custom-causes", customCauseController.GetCauses)
@@ -69,24 +72,24 @@ func registerCustomCauseRoutes(r *gin.Engine) {
 	cause.DELETE("/delete-custom-cause/:id", customCauseController.DeleteCause)
 }
 
-func registerInsightRoutes(r *gin.Engine) {
+func registerInsightRoutes(r *gin.Engine, secret string) {
 	insightRepo := repositoriesImpl.NewInsightRepositoryImpl(initializers.DB)
 	insightService := services.NewInsightService(insightRepo)
 	insightController := insightcontroller.NewInsightController(insightService)
 
 	insight := r.Group("/insights")
-	insight.Use(middlewares.AuthMiddleware())
+	insight.Use(middlewares.AuthMiddleware(secret))
 
 	insight.GET("/get-insights", insightController.GetInsights)
 }
 
-func registerOverviewRoutes(r *gin.Engine) {
+func registerOverviewRoutes(r *gin.Engine, secret string) {
 	overviewRepo := repositoriesImpl.NewOverviewRepositoryImpl(initializers.DB)
 	overviewService := services.NewOverviewService(overviewRepo)
 	overviewController := overviewcontroller.NewOverviewController(overviewService)
 
 	overview := r.Group("/overview")
-	overview.Use(middlewares.AuthMiddleware())
+	overview.Use(middlewares.AuthMiddleware(secret))
 
 	overview.GET("/get-monthly-average-mood", overviewController.GetMonthlyAverageMood)
 	overview.GET("/get-overview", overviewController.GetOverview)
