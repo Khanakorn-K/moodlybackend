@@ -10,15 +10,19 @@ import (
 
 var ErrInvalidDateFormat = errors.New("invalid date format")
 
-type InsightService struct {
+type InsightServiceInterface interface {
+	GetInsights(userID uint, selectedDate string) ([]entities.MoodLogEntity, error)
+}
+
+type insightService struct {
 	repo repositories.InsightRepositoryInterface
 }
 
-func NewInsightService(repo repositories.InsightRepositoryInterface) *InsightService {
-	return &InsightService{repo: repo}
+func NewInsightService(repo repositories.InsightRepositoryInterface) InsightServiceInterface {
+	return &insightService{repo: repo}
 }
 
-func (s *InsightService) GetInsights(userID uint, selectedDate string) (*[]entities.MoodLogEntity, error) {
+func (s *insightService) GetInsights(userID uint, selectedDate string) ([]entities.MoodLogEntity, error) {
 	if userID == 0 {
 		return nil, errors.New("user id is required")
 	}
@@ -36,10 +40,5 @@ func (s *InsightService) GetInsights(userID uint, selectedDate string) (*[]entit
 		selectedDateFilter = &parsedDate
 	}
 
-	logs, err := s.repo.FindInsightLogs(userID, selectedDateFilter)
-	if err != nil {
-		return nil, err
-	}
-
-	return &logs, nil
+	return s.repo.FindInsightLogs(userID, selectedDateFilter)
 }

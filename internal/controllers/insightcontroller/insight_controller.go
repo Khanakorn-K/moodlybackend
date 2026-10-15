@@ -11,10 +11,10 @@ import (
 )
 
 type InsightController struct {
-	service *services.InsightService
+	service services.InsightServiceInterface
 }
 
-func NewInsightController(service *services.InsightService) *InsightController {
+func NewInsightController(service services.InsightServiceInterface) *InsightController {
 	return &InsightController{service: service}
 }
 
@@ -67,10 +67,10 @@ func (ic *InsightController) GetInsights(c *gin.Context) {
 		return
 	}
 	mapperResult := &InsightResultResponse{
-		TotalLogs:        len(*result),
-		AverageMood:      utils.CalculateAverageMood(*result),
-		MoodDistribution: utils.CalculateMoodDistributionRecord(*result),
-		CausesAnalysis:   utils.CalculateCauseAnalysis(*result),
+		TotalLogs:        len(result),
+		AverageMood:      utils.CalculateAverageMood(result),
+		MoodDistribution: utils.CalculateMoodDistributionRecord(result),
+		CausesAnalysis:   utils.CalculateCauseAnalysis(result),
 	}
 	pkg.CreateAPIResponse(c, http.StatusOK, mapperResult)
 }

@@ -8,15 +8,22 @@ import (
 	"time"
 )
 
-type MoodLogsService struct {
+type MoodLogsServiceInterface interface {
+	CreateMoodLog(moodLog *entities.MoodLogEntity) error
+	GetMoodLogsByDate(userID uint, date string) ([]entities.MoodLogEntity, error)
+	UpdateMoodLog(moodLog *entities.MoodLogEntity) error
+	DeleteMoodLog(id uint, userID uint) error
+}
+
+type moodLogsService struct {
 	repo repositories.MoodLogRepositoryInterface
 }
 
-func NewMoodLogsService(repo repositories.MoodLogRepositoryInterface) *MoodLogsService {
-	return &MoodLogsService{repo: repo}
+func NewMoodLogsService(repo repositories.MoodLogRepositoryInterface) MoodLogsServiceInterface {
+	return &moodLogsService{repo: repo}
 }
 
-func (s *MoodLogsService) CreateMoodLog(moodLog *entities.MoodLogEntity) error {
+func (s *moodLogsService) CreateMoodLog(moodLog *entities.MoodLogEntity) error {
 	moodLog.Note = strings.TrimSpace(moodLog.Note)
 	moodLog.Causes = strings.TrimSpace(moodLog.Causes)
 
@@ -35,7 +42,7 @@ func (s *MoodLogsService) CreateMoodLog(moodLog *entities.MoodLogEntity) error {
 	return s.repo.CreateMoodLog(moodLog)
 }
 
-func (s *MoodLogsService) GetMoodLogsByDate(userID uint, date string) ([]entities.MoodLogEntity, error) {
+func (s *moodLogsService) GetMoodLogsByDate(userID uint, date string) ([]entities.MoodLogEntity, error) {
 	date = strings.TrimSpace(date)
 
 	if userID == 0 {
@@ -48,13 +55,13 @@ func (s *MoodLogsService) GetMoodLogsByDate(userID uint, date string) ([]entitie
 
 	parsedDate, err := time.Parse("2006-01-02", date)
 	if err != nil {
-		return nil, errors.New("invalid date format")
+		return nil, ErrInvalidDateFormat
 	}
 
 	return s.repo.FindMoodLogsByDate(userID, parsedDate)
 }
 
-func (s *MoodLogsService) UpdateMoodLog(moodLog *entities.MoodLogEntity) error {
+func (s *moodLogsService) UpdateMoodLog(moodLog *entities.MoodLogEntity) error {
 	moodLog.Note = strings.TrimSpace(moodLog.Note)
 	moodLog.Causes = strings.TrimSpace(moodLog.Causes)
 
@@ -77,7 +84,7 @@ func (s *MoodLogsService) UpdateMoodLog(moodLog *entities.MoodLogEntity) error {
 	return s.repo.UpdateMoodLog(moodLog)
 }
 
-func (s *MoodLogsService) DeleteMoodLog(id uint, userID uint) error {
+func (s *moodLogsService) DeleteMoodLog(id uint, userID uint) error {
 	if id == 0 {
 		return errors.New("mood log id is required")
 	}

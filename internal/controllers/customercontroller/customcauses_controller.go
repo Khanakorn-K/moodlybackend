@@ -11,10 +11,10 @@ import (
 )
 
 type CustomCauseController struct {
-	service *services.CustomCauseService
+	service services.CustomCauseServiceInterface
 }
 
-func NewCustomCauseController(service *services.CustomCauseService) *CustomCauseController {
+func NewCustomCauseController(service services.CustomCauseServiceInterface) *CustomCauseController {
 	return &CustomCauseController{service: service}
 }
 

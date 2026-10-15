@@ -10,12 +10,17 @@ import (
 	"time"
 )
 
-type OverviewService struct {
+type OverviewServiceInterface interface {
+	GetMonthlyAverageMood(userID uint, month string) (*MonthlyAverageMoodResult, error)
+	GetOverview(userID uint, startDate string, endDate string) (*OverviewResult, error)
+}
+
+type overviewService struct {
 	repo repositories.OverviewRepositoryInterface
 }
 
-func NewOverviewService(repo repositories.OverviewRepositoryInterface) *OverviewService {
-	return &OverviewService{repo: repo}
+func NewOverviewService(repo repositories.OverviewRepositoryInterface) OverviewServiceInterface {
+	return &overviewService{repo: repo}
 }
 
 type DailyCauseDistribution struct {
@@ -70,7 +75,7 @@ type OverviewResult struct {
 	CauseSummaries    []CauseSummary
 }
 
-func (s *OverviewService) GetMonthlyAverageMood(userID uint, month string) (*MonthlyAverageMoodResult, error) {
+func (s *overviewService) GetMonthlyAverageMood(userID uint, month string) (*MonthlyAverageMoodResult, error) {
 	if userID == 0 {
 		return nil, errors.New("user id is required")
 	}
@@ -102,7 +107,7 @@ func (s *OverviewService) GetMonthlyAverageMood(userID uint, month string) (*Mon
 	}, nil
 }
 
-func (s *OverviewService) GetOverview(userID uint, startDate string, endDate string) (*OverviewResult, error) {
+func (s *overviewService) GetOverview(userID uint, startDate string, endDate string) (*OverviewResult, error) {
 	if userID == 0 {
 		return nil, errors.New("user id is required")
 	}
@@ -184,6 +189,9 @@ func calculateDailyMoodAverages(logs []entities.MoodLogEntity, dateRange []strin
 			causes = append(causes, DailyCauseDistribution{Cause: cause, Count: count})
 		}
 		sort.Slice(causes, func(i, j int) bool {
+			if causes[i].Count == causes[j].Count {
+				return causes[i].Cause < causes[j].Cause
+			}
 			return causes[i].Count > causes[j].Count
 		})
 
@@ -255,6 +263,9 @@ func calculateCauseSummaries(logs []entities.MoodLogEntity) []CauseSummary {
 	}
 
 	sort.Slice(result, func(i, j int) bool {
+		if result[i].TotalCount == result[j].TotalCount {
+			return result[i].Cause < result[j].Cause
+		}
 		return result[i].TotalCount > result[j].TotalCount
 	})
 
@@ -294,7 +305,7 @@ func createDateRange(start, end time.Time) []string {
 func parseDate(value string) (time.Time, error) {
 	t, err := time.Parse("2006-01-02", value)
 	if err != nil {
-		return time.Time{}, errors.New("invalid date format")
+		return time.Time{}, ErrInvalidDateFormat
 	}
 	return t, nil
 }

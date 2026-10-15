@@ -7,15 +7,22 @@ import (
 	"strings"
 )
 
-type CustomCauseService struct {
+type CustomCauseServiceInterface interface {
+	CreateCause(cause *entities.CustomCauseEntity) error
+	GetCauses(userID uint) ([]entities.CustomCauseEntity, error)
+	UpdateCause(cause *entities.CustomCauseEntity) error
+	DeleteCause(id uint, userID uint) error
+}
+
+type customCauseService struct {
 	repo repositories.CustomCauseRepositoryInterface
 }
 
-func NewCustomCauseService(repo repositories.CustomCauseRepositoryInterface) *CustomCauseService {
-	return &CustomCauseService{repo: repo}
+func NewCustomCauseService(repo repositories.CustomCauseRepositoryInterface) CustomCauseServiceInterface {
+	return &customCauseService{repo: repo}
 }
 
-func (s *CustomCauseService) CreateCause(cause *entities.CustomCauseEntity) error {
+func (s *customCauseService) CreateCause(cause *entities.CustomCauseEntity) error {
 	cause.Name = strings.TrimSpace(cause.Name)
 
 	if cause.UserID == 0 {
@@ -29,15 +36,22 @@ func (s *CustomCauseService) CreateCause(cause *entities.CustomCauseEntity) erro
 	return s.repo.Create(cause)
 }
 
-func (s *CustomCauseService) GetCauses(userID uint) (*[]entities.CustomCauseEntity, error) {
+func (s *customCauseService) GetCauses(userID uint) ([]entities.CustomCauseEntity, error) {
 	if userID == 0 {
 		return nil, errors.New("user id is required")
 	}
 
-	return s.repo.FindByUserID(userID)
+	causes, err := s.repo.FindByUserID(userID)
+	if err != nil {
+		return nil, err
+	}
+	if causes == nil {
+		return []entities.CustomCauseEntity{}, nil
+	}
+	return *causes, nil
 }
 
-func (s *CustomCauseService) UpdateCause(cause *entities.CustomCauseEntity) error {
+func (s *customCauseService) UpdateCause(cause *entities.CustomCauseEntity) error {
 	cause.Name = strings.TrimSpace(cause.Name)
 
 	if cause.ID == 0 {
@@ -55,7 +69,7 @@ func (s *CustomCauseService) UpdateCause(cause *entities.CustomCauseEntity) erro
 	return s.repo.Update(cause)
 }
 
-func (s *CustomCauseService) DeleteCause(id uint, userID uint) error {
+func (s *customCauseService) DeleteCause(id uint, userID uint) error {
 	if id == 0 {
 		return errors.New("cause id is required")
 	}

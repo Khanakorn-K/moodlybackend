@@ -11,10 +11,10 @@ import (
 )
 
 type MoodLogsController struct {
-	service *services.MoodLogsService
+	service services.MoodLogsServiceInterface
 }
 
-func NewMoodLogsController(service *services.MoodLogsService) *MoodLogsController {
+func NewMoodLogsController(service services.MoodLogsServiceInterface) *MoodLogsController {
 	return &MoodLogsController{service: service}
 }
 

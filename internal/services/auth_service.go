@@ -8,20 +8,25 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
-type AuthService struct {
+type AuthServiceInterface interface {
+	CreateUser(user *entities.UserEntity) error
+	Login(email string, password string) (string, error)
+	LoginWithOAuthGoogle(email string, name string, provider string, providerAccountID string) (string, *entities.UserEntity, error)
+}
+
+type authService struct {
 	repo repositories.AuthRepositoryInterface
 }
 
-func NewAuthService(repo repositories.AuthRepositoryInterface) *AuthService {
-	return &AuthService{repo: repo}
+func NewAuthService(repo repositories.AuthRepositoryInterface) AuthServiceInterface {
+	return &authService{repo: repo}
 }
 
-func (s *AuthService) CreateUser(user *entities.UserEntity) error {
+func (s *authService) CreateUser(user *entities.UserEntity) error {
 	user.Name = strings.TrimSpace(user.Name)
-	user.Email = strings.TrimSpace(user.Email)
+	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 
 	if user.Name == "" {
 		return errors.New("name is required")
@@ -31,17 +36,16 @@ func (s *AuthService) CreateUser(user *entities.UserEntity) error {
 		return errors.New("email is required")
 	}
 
-	if user.Password == nil {
+	if user.Password == nil || strings.TrimSpace(*user.Password) == "" {
 		return errors.New("password is required")
 	}
 
 	existingUser, err := s.repo.FindByEmail(user.Email)
-	if err == nil && existingUser != nil {
-		return errors.New("email already exists")
-	}
-
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err != nil {
 		return err
+	}
+	if existingUser != nil {
+		return errors.New("email already exists")
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword(
@@ -58,8 +62,8 @@ func (s *AuthService) CreateUser(user *entities.UserEntity) error {
 	return s.repo.CreateUser(user)
 }
 
-func (s *AuthService) Login(email string, password string) (string, error) {
-	email = strings.TrimSpace(email)
+func (s *authService) Login(email string, password string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
 
 	if email == "" {
 		return "", errors.New("email is required")
@@ -71,6 +75,9 @@ func (s *AuthService) Login(email string, password string) (string, error) {
 
 	user, err := s.repo.FindByEmail(email)
 	if err != nil {
+		return "", err
+	}
+	if user == nil {
 		return "", errors.New("invalid email or password")
 	}
 
@@ -94,13 +101,13 @@ func (s *AuthService) Login(email string, password string) (string, error) {
 	return token, nil
 }
 
-func (s *AuthService) LoginWithOAuthGoogle(
+func (s *authService) LoginWithOAuthGoogle(
 	email string,
 	name string,
 	provider string,
 	providerAccountID string,
 ) (string, *entities.UserEntity, error) {
-	email = strings.TrimSpace(email)
+	email = strings.ToLower(strings.TrimSpace(email))
 	name = strings.TrimSpace(name)
 	provider = strings.TrimSpace(provider)
 	providerAccountID = strings.TrimSpace(providerAccountID)
@@ -123,10 +130,10 @@ func (s *AuthService) LoginWithOAuthGoogle(
 
 	user, err := s.repo.FindByEmail(email)
 	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return "", nil, err
-		}
+		return "", nil, err
+	}
 
+	if user == nil {
 		user = &entities.UserEntity{
 			Name:     name,
 			Email:    email,

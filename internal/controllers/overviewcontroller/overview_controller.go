@@ -9,10 +9,10 @@ import (
 )
 
 type OverviewController struct {
-	service *services.OverviewService
+	service services.OverviewServiceInterface
 }
 
-func NewOverviewController(svc *services.OverviewService) *OverviewController {
+func NewOverviewController(svc services.OverviewServiceInterface) *OverviewController {
 	return &OverviewController{service: svc}
 }
 

@@ -9,17 +9,17 @@ import (
 )
 
 type AuthController struct {
-	service *services.AuthService
+	service services.AuthServiceInterface
 }
 
-func NewAuthController(service *services.AuthService) *AuthController {
+func NewAuthController(service services.AuthServiceInterface) *AuthController {
 	return &AuthController{service: service}
 }
 
 // HandleRegister godoc
 //
 // @Summary Register
-// @Description Login user account
+// @Description Register user account
 // @Tags Auth
 // @Accept json
 // @Produce json
@@ -51,10 +51,10 @@ func (ac *AuthController) HandleRegister(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, gin.H{
 		"message": "user created",
-		"user": gin.H{
-			"id":    user.ID,
-			"name":  user.Name,
-			"email": user.Email,
+		"user": UserResponse{
+			ID:    user.ID,
+			Name:  user.Name,
+			Email: user.Email,
 		},
 	})
 }
@@ -93,10 +93,10 @@ func (ac *AuthController) HandleLogin(c *gin.Context) {
 	})
 }
 
-// HandleLoginOAuthGoogle godoc
+// HandleOAuthGoogleLogin godoc
 //
 // @Summary Login User OAuth
-// @Description Login user account
+// @Description Login user account with Google OAuth
 // @Tags Auth
 // @Accept json
 // @Produce json
@@ -144,10 +144,10 @@ func (ac *AuthController) HandleOAuthGoogleLogin(c *gin.Context) {
 		"statusCode": http.StatusOK,
 		"data": gin.H{
 			"token": token,
-			"user": gin.H{
-				"id":    user.ID,
-				"name":  user.Name,
-				"email": user.Email,
+			"user": UserResponse{
+				ID:    user.ID,
+				Name:  user.Name,
+				Email: user.Email,
 			},
 		},
 	})
