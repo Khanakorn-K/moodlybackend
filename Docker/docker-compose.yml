@@ -67,6 +67,7 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
+      REDIS_ADDR: ${REDIS_ADDR:-redis:6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       URL_SERVER: ${URL_SERVER}
       KAFKA_ADDR: ${KAFKA_ADDR}

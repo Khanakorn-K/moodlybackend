@@ -24,6 +24,7 @@ import (
 func init() {
 	initializers.LoadEnvVariables()
 	initializers.ConnectDB()
+	initializers.ConnectRedis()
 	initializers.ConnectKafka(os.Getenv("KAFKA_ADDR"), "moodlyTP")
 }
 

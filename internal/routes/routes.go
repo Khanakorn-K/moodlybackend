@@ -19,6 +19,7 @@ import (
 
 func RegisterRoutes(r *gin.Engine) {
 	secret := os.Getenv("JWT_SECRET")
+
 	r.GET(
 		"/swagger/*any",
 		ginSwagger.WrapHandler(swaggerFiles.Handler),
@@ -59,7 +60,7 @@ func registerMoodLogsRoutes(r *gin.Engine, secret string) {
 }
 
 func registerCustomCauseRoutes(r *gin.Engine, secret string) {
-	customCauseRepo := repositoriesImpl.NewCustomCauseRepositoryImpl(initializers.DB)
+	customCauseRepo := repositoriesImpl.NewCustomCauseRepositoryImpl(initializers.DB, initializers.RedisClient)
 	customCauseService := services.NewCustomCauseService(customCauseRepo)
 	customCauseController := customercontroller.NewCustomCauseController(customCauseService)
 
