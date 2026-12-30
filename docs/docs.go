@@ -52,7 +52,7 @@ const docTemplate = `{
         },
         "/auth/oauth/google": {
             "post": {
-                "description": "Login user account",
+                "description": "Login user account with Google OAuth",
                 "consumes": [
                     "application/json"
                 ],
@@ -87,7 +87,7 @@ const docTemplate = `{
         },
         "/auth/register": {
             "post": {
-                "description": "Login user account",
+                "description": "Register user account",
                 "consumes": [
                     "application/json"
                 ],
@@ -995,9 +995,8 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version: "1.0",
-	// อย่าลืมมาแก้ทุกครั้งที่เปิดปิด instance aws lightsail ไม่มีตัง attach
-	Host:             "13.215.184.70:8080",
+	Version:          "1.0",
+	Host:             "13.250.43.50:8080",
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Moodly API",

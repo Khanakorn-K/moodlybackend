@@ -209,7 +209,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: Login user account
+      description: Login user account with Google OAuth
       parameters:
       - description: OAuth Google Login Request
         in: body
@@ -232,7 +232,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: Login user account
+      description: Register user account
       parameters:
       - description: Register Request
         in: body

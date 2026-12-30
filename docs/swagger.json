@@ -46,7 +46,7 @@
         },
         "/auth/oauth/google": {
             "post": {
-                "description": "Login user account",
+                "description": "Login user account with Google OAuth",
                 "consumes": [
                     "application/json"
                 ],
@@ -81,7 +81,7 @@
         },
         "/auth/register": {
             "post": {
-                "description": "Login user account",
+                "description": "Register user account",
                 "consumes": [
                     "application/json"
                 ],

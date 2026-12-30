@@ -9,7 +9,7 @@ Moodly is a RESTful backend service built with **Go**, **Gin**, **GORM**, and **
 - **Language:** Go `1.26.4`
 - **Web Framework:** Gin (`github.com/gin-gonic/gin`)
 - **ORM & Database:** GORM (`gorm.io/gorm`) with SQLite (`gorm.io/driver/sqlite`) for local development and PostgreSQL `17` in Docker Compose
-- **Cache:** Redis (`github.com/redis/go-redis/v9`)
+- **Cache & Rate Limiting:** Redis (`github.com/redis/go-redis/v9`)
 - **Authentication:** JWT (`github.com/golang-jwt/jwt/v5`, HS256) + bcrypt + Google OAuth linking
 - **Messaging:** Kafka (`github.com/segmentio/kafka-go`)
 - **API Docs:** Swagger (`swaggo/swag`, `swaggo/gin-swagger`)
@@ -71,6 +71,13 @@ All repository read paths implement a uniform **Cache-Aside** pattern with a `10
 | `MoodLogRepository` | `mood_logs:user:<user_id>:date:<YYYY-MM-DD>` | `CreateMoodLog`, `UpdateMoodLog`, `DeleteMoodLog` |
 | `InsightRepositoryImpl` | `insights:user:<user_id>:all`, `insights:user:<user_id>:date:<YYYY-MM-DD>` | Invalidated together with `MoodLogRepository` mutations |
 | `OverviewRepositoryImpl` | `overview:user:<user_id>:range:<start>:<end>` | Invalidated together with `MoodLogRepository` mutations |
+
+### Rate Limiting (Redis Fixed-Window)
+
+`RateLimitMiddleware` (`internal/middlewares/rate_limit_middleware.go`) uses an atomic Redis Lua script (`INCR` + `PEXPIRE` + `PTTL`) and returns standard headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` on `429 Too Many Requests`), failing open if Redis is unavailable:
+
+- **Public Auth Routes (`/auth/*`):** `10` requests / `1 minute` per client IP (`rate_limit:auth:ip:<ip>`)
+- **Authenticated API Routes (`/mood-logs`, `/custom-causes`, `/insights`, `/overview`):** `60` requests / `1 minute` per authenticated user (`rate_limit:api:user:<user_id>`)
 
 ---
 

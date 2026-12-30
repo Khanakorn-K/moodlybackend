@@ -11,6 +11,7 @@ import (
 	"moodly/internal/repositoriesImpl"
 	"moodly/internal/services"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
@@ -19,16 +20,21 @@ import (
 
 func RegisterRoutes(r *gin.Engine) {
 	secret := os.Getenv("JWT_SECRET")
+	apiRateLimiter := middlewares.RateLimitMiddleware(initializers.RedisClient, middlewares.RateLimitConfig{
+		Limit:  60,
+		Window: time.Minute,
+		Prefix: "api",
+	})
 
 	r.GET(
 		"/swagger/*any",
 		ginSwagger.WrapHandler(swaggerFiles.Handler),
 	)
 	registerAuthRoutes(r)
-	registerMoodLogsRoutes(r, secret)
-	registerCustomCauseRoutes(r, secret)
-	registerInsightRoutes(r, secret)
-	registerOverviewRoutes(r, secret)
+	registerMoodLogsRoutes(r, secret, apiRateLimiter)
+	registerCustomCauseRoutes(r, secret, apiRateLimiter)
+	registerInsightRoutes(r, secret, apiRateLimiter)
+	registerOverviewRoutes(r, secret, apiRateLimiter)
 }
 
 func registerAuthRoutes(r *gin.Engine) {
@@ -37,6 +43,14 @@ func registerAuthRoutes(r *gin.Engine) {
 	authController := authcontroller.NewAuthController(authService)
 
 	auth := r.Group("/auth")
+	auth.Use(middlewares.RateLimitMiddleware(initializers.RedisClient, middlewares.RateLimitConfig{
+		Limit:  10,
+		Window: time.Minute,
+		Prefix: "auth",
+		KeyFunc: func(c *gin.Context) string {
+			return "ip:" + c.ClientIP()
+		},
+	}))
 
 	auth.POST("/register", authController.HandleRegister)
 	auth.POST("/login", authController.HandleLogin)
@@ -45,13 +59,13 @@ func registerAuthRoutes(r *gin.Engine) {
 	auth.POST("/oauth/google", authController.HandleOAuthGoogleLogin)
 }
 
-func registerMoodLogsRoutes(r *gin.Engine, secret string) {
+func registerMoodLogsRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
 	moodLogsRepo := repositoriesImpl.NewMoodLogsRepository(initializers.DB, initializers.RedisClient)
 	moodLogsService := services.NewMoodLogsService(moodLogsRepo)
 	moodLogsController := moodlogscontroller.NewMoodLogsController(moodLogsService)
 
 	mood := r.Group("/mood-logs")
-	mood.Use(middlewares.AuthMiddleware(secret))
+	mood.Use(middlewares.AuthMiddleware(secret), rateLimiter)
 
 	mood.POST("/create-mood-log", moodLogsController.CreateMoodLog)
 	mood.GET("/get-mood-logs", moodLogsController.GetMoodLogsByDate)
@@ -59,13 +73,13 @@ func registerMoodLogsRoutes(r *gin.Engine, secret string) {
 	mood.DELETE("/delete-mood-log/:id", moodLogsController.DeleteMoodLog)
 }
 
-func registerCustomCauseRoutes(r *gin.Engine, secret string) {
+func registerCustomCauseRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
 	customCauseRepo := repositoriesImpl.NewCustomCauseRepositoryImpl(initializers.DB, initializers.RedisClient)
 	customCauseService := services.NewCustomCauseService(customCauseRepo)
 	customCauseController := customercontroller.NewCustomCauseController(customCauseService)
 
 	cause := r.Group("/custom-causes")
-	cause.Use(middlewares.AuthMiddleware(secret))
+	cause.Use(middlewares.AuthMiddleware(secret), rateLimiter)
 
 	cause.POST("/create-custom-cause", customCauseController.CreateCause)
 	cause.GET("/get-custom-causes", customCauseController.GetCauses)
@@ -73,24 +87,24 @@ func registerCustomCauseRoutes(r *gin.Engine, secret string) {
 	cause.DELETE("/delete-custom-cause/:id", customCauseController.DeleteCause)
 }
 
-func registerInsightRoutes(r *gin.Engine, secret string) {
+func registerInsightRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
 	insightRepo := repositoriesImpl.NewInsightRepositoryImpl(initializers.DB, initializers.RedisClient)
 	insightService := services.NewInsightService(insightRepo)
 	insightController := insightcontroller.NewInsightController(insightService)
 
 	insight := r.Group("/insights")
-	insight.Use(middlewares.AuthMiddleware(secret))
+	insight.Use(middlewares.AuthMiddleware(secret), rateLimiter)
 
 	insight.GET("/get-insights", insightController.GetInsights)
 }
 
-func registerOverviewRoutes(r *gin.Engine, secret string) {
+func registerOverviewRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
 	overviewRepo := repositoriesImpl.NewOverviewRepositoryImpl(initializers.DB, initializers.RedisClient)
 	overviewService := services.NewOverviewService(overviewRepo)
 	overviewController := overviewcontroller.NewOverviewController(overviewService)
 
 	overview := r.Group("/overview")
-	overview.Use(middlewares.AuthMiddleware(secret))
+	overview.Use(middlewares.AuthMiddleware(secret), rateLimiter)
 
 	overview.GET("/get-monthly-average-mood", overviewController.GetMonthlyAverageMood)
 	overview.GET("/get-overview", overviewController.GetOverview)
