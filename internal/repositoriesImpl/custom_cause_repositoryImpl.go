@@ -1,13 +1,10 @@
 package repositoriesImpl
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"moodly/internal/domain/entities"
 	"moodly/internal/domain/repositories"
-	"time"
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -32,17 +29,11 @@ func (r *CustomCauseRepositoryImpl) Create(cause *entities.CustomCauseEntity) er
 }
 
 func (r *CustomCauseRepositoryImpl) FindByUserID(userID uint) (*[]entities.CustomCauseEntity, error) {
-	ctx := context.Background()
 	key := customCausesCacheKey(userID)
 
 	// 1. ลองอ่านจาก Redis ก่อน (Cache Hit)
-	if r.redis != nil {
-		if cached, err := r.redis.Get(ctx, key).Result(); err == nil {
-			var causes []entities.CustomCauseEntity
-			if err := json.Unmarshal([]byte(cached), &causes); err == nil {
-				return &causes, nil
-			}
-		}
+	if causes, ok := getCache[[]entities.CustomCauseEntity](r.redis, key); ok {
+		return causes, nil
 	}
 
 	// 2. ถ้าไม่มีใน Redis ค่อยไปดึงจาก DB (Cache Miss)
@@ -53,11 +44,7 @@ func (r *CustomCauseRepositoryImpl) FindByUserID(userID uint) (*[]entities.Custo
 	}
 
 	// 3. เก็บลง Redis ไว้ใช้รอบถัดไป (ตั้งอายุ 10 นาที)
-	if r.redis != nil {
-		if data, err := json.Marshal(causes); err == nil {
-			r.redis.Set(ctx, key, data, 10*time.Minute)
-		}
-	}
+	setCache(r.redis, key, causes, defaultCacheTTL)
 
 	return &causes, nil
 }
@@ -107,10 +94,7 @@ func (r *CustomCauseRepositoryImpl) Delete(id uint, userID uint) error {
 }
 
 func (r *CustomCauseRepositoryImpl) clearCache(userID uint) {
-	if r.redis == nil {
-		return
-	}
-	r.redis.Del(context.Background(), customCausesCacheKey(userID))
+	deleteCacheKeys(r.redis, customCausesCacheKey(userID))
 }
 
 func customCausesCacheKey(userID uint) string {

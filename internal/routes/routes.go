@@ -32,7 +32,7 @@ func RegisterRoutes(r *gin.Engine) {
 }
 
 func registerAuthRoutes(r *gin.Engine) {
-	authRepo := repositoriesImpl.NewAuthRepositoryImpl(initializers.DB)
+	authRepo := repositoriesImpl.NewAuthRepositoryImpl(initializers.DB, initializers.RedisClient)
 	authService := services.NewAuthService(authRepo)
 	authController := authcontroller.NewAuthController(authService)
 
@@ -46,7 +46,7 @@ func registerAuthRoutes(r *gin.Engine) {
 }
 
 func registerMoodLogsRoutes(r *gin.Engine, secret string) {
-	moodLogsRepo := repositoriesImpl.NewMoodLogsRepository(initializers.DB)
+	moodLogsRepo := repositoriesImpl.NewMoodLogsRepository(initializers.DB, initializers.RedisClient)
 	moodLogsService := services.NewMoodLogsService(moodLogsRepo)
 	moodLogsController := moodlogscontroller.NewMoodLogsController(moodLogsService)
 
@@ -74,7 +74,7 @@ func registerCustomCauseRoutes(r *gin.Engine, secret string) {
 }
 
 func registerInsightRoutes(r *gin.Engine, secret string) {
-	insightRepo := repositoriesImpl.NewInsightRepositoryImpl(initializers.DB)
+	insightRepo := repositoriesImpl.NewInsightRepositoryImpl(initializers.DB, initializers.RedisClient)
 	insightService := services.NewInsightService(insightRepo)
 	insightController := insightcontroller.NewInsightController(insightService)
 
@@ -85,7 +85,7 @@ func registerInsightRoutes(r *gin.Engine, secret string) {
 }
 
 func registerOverviewRoutes(r *gin.Engine, secret string) {
-	overviewRepo := repositoriesImpl.NewOverviewRepositoryImpl(initializers.DB)
+	overviewRepo := repositoriesImpl.NewOverviewRepositoryImpl(initializers.DB, initializers.RedisClient)
 	overviewService := services.NewOverviewService(overviewRepo)
 	overviewController := overviewcontroller.NewOverviewController(overviewService)
 
