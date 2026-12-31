@@ -38,7 +38,7 @@ definitions:
     - name
     - password
     type: object
-  internal_controllers_customercontroller.CreateCustomCausesRequest:
+  internal_controllers_customcausescontroller.CreateCustomCausesRequest:
     properties:
       name:
         type: string
@@ -262,7 +262,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/internal_controllers_customercontroller.CreateCustomCausesRequest'
+          $ref: '#/definitions/internal_controllers_customcausescontroller.CreateCustomCausesRequest'
       produces:
       - application/json
       responses:
@@ -364,7 +364,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/internal_controllers_customercontroller.CreateCustomCausesRequest'
+          $ref: '#/definitions/internal_controllers_customcausescontroller.CreateCustomCausesRequest'
       produces:
       - application/json
       responses:

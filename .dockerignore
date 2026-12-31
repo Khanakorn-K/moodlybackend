@@ -31,6 +31,10 @@ c.out
 .env.*
 !.env.example
 
+# Local SQLite database
+gorm.db
+*.db
+
 # IDEs and Editors
 .idea/
 .vscode/

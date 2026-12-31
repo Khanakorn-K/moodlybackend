@@ -32,7 +32,7 @@ internal/
   domain/
     entities/                    # Core domain models (User, OAuthAccount, MoodLog, CustomCause)
     repositories/                # Repository interfaces
-  repositoriesImpl/              # GORM + Redis repository implementations
+  repositoriesimpl/              # GORM + Redis repository implementations
   middlewares/                   # JWT Bearer authentication middleware
   routes/                        # Route registration & dependency wiring
 pkg/                             # Shared HTTP response & context helpers

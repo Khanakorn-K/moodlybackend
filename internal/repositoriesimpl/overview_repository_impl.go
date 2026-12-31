@@ -1,4 +1,4 @@
-package repositoriesImpl
+package repositoriesimpl
 
 import (
 	"fmt"

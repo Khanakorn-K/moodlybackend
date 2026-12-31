@@ -3,12 +3,12 @@ package routes
 import (
 	"moodly/config/initializers"
 	"moodly/internal/controllers/authcontroller"
-	"moodly/internal/controllers/customercontroller"
+	"moodly/internal/controllers/customcausescontroller"
 	"moodly/internal/controllers/insightcontroller"
 	"moodly/internal/controllers/moodlogscontroller"
 	"moodly/internal/controllers/overviewcontroller"
 	"moodly/internal/middlewares"
-	"moodly/internal/repositoriesImpl"
+	"moodly/internal/repositoriesimpl"
 	"moodly/internal/services"
 	"os"
 	"time"
@@ -38,7 +38,7 @@ func RegisterRoutes(r *gin.Engine) {
 }
 
 func registerAuthRoutes(r *gin.Engine) {
-	authRepo := repositoriesImpl.NewAuthRepositoryImpl(initializers.DB, initializers.RedisClient)
+	authRepo := repositoriesimpl.NewAuthRepositoryImpl(initializers.DB, initializers.RedisClient)
 	authService := services.NewAuthService(authRepo)
 	authController := authcontroller.NewAuthController(authService)
 
@@ -60,7 +60,7 @@ func registerAuthRoutes(r *gin.Engine) {
 }
 
 func registerMoodLogsRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
-	moodLogsRepo := repositoriesImpl.NewMoodLogsRepository(initializers.DB, initializers.RedisClient)
+	moodLogsRepo := repositoriesimpl.NewMoodLogsRepository(initializers.DB, initializers.RedisClient)
 	moodLogsService := services.NewMoodLogsService(moodLogsRepo)
 	moodLogsController := moodlogscontroller.NewMoodLogsController(moodLogsService)
 
@@ -74,9 +74,9 @@ func registerMoodLogsRoutes(r *gin.Engine, secret string, rateLimiter gin.Handle
 }
 
 func registerCustomCauseRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
-	customCauseRepo := repositoriesImpl.NewCustomCauseRepositoryImpl(initializers.DB, initializers.RedisClient)
+	customCauseRepo := repositoriesimpl.NewCustomCauseRepositoryImpl(initializers.DB, initializers.RedisClient)
 	customCauseService := services.NewCustomCauseService(customCauseRepo)
-	customCauseController := customercontroller.NewCustomCauseController(customCauseService)
+	customCauseController := customcausescontroller.NewCustomCauseController(customCauseService)
 
 	cause := r.Group("/custom-causes")
 	cause.Use(middlewares.AuthMiddleware(secret), rateLimiter)
@@ -88,7 +88,7 @@ func registerCustomCauseRoutes(r *gin.Engine, secret string, rateLimiter gin.Han
 }
 
 func registerInsightRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
-	insightRepo := repositoriesImpl.NewInsightRepositoryImpl(initializers.DB, initializers.RedisClient)
+	insightRepo := repositoriesimpl.NewInsightRepositoryImpl(initializers.DB, initializers.RedisClient)
 	insightService := services.NewInsightService(insightRepo)
 	insightController := insightcontroller.NewInsightController(insightService)
 
@@ -99,7 +99,7 @@ func registerInsightRoutes(r *gin.Engine, secret string, rateLimiter gin.Handler
 }
 
 func registerOverviewRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
-	overviewRepo := repositoriesImpl.NewOverviewRepositoryImpl(initializers.DB, initializers.RedisClient)
+	overviewRepo := repositoriesimpl.NewOverviewRepositoryImpl(initializers.DB, initializers.RedisClient)
 	overviewService := services.NewOverviewService(overviewRepo)
 	overviewController := overviewcontroller.NewOverviewController(overviewService)
 

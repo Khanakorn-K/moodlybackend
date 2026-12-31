@@ -1,4 +1,4 @@
-package customercontroller
+package customcausescontroller
 
 import (
 	"moodly/internal/domain/entities"

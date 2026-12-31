@@ -145,7 +145,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_controllers_customercontroller.CreateCustomCausesRequest"
+                            "$ref": "#/definitions/internal_controllers_customcausescontroller.CreateCustomCausesRequest"
                         }
                     }
                 ],
@@ -301,7 +301,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_controllers_customercontroller.CreateCustomCausesRequest"
+                            "$ref": "#/definitions/internal_controllers_customcausescontroller.CreateCustomCausesRequest"
                         }
                     }
                 ],
@@ -774,7 +774,7 @@ const docTemplate = `{
                 }
             }
         },
-        "internal_controllers_customercontroller.CreateCustomCausesRequest": {
+        "internal_controllers_customcausescontroller.CreateCustomCausesRequest": {
             "type": "object",
             "required": [
                 "name"

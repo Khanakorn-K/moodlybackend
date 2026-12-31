@@ -20,3 +20,7 @@ Icon
 # Environment
 .env
 .env.*
+
+# Local SQLite database
+gorm.db
+*.db

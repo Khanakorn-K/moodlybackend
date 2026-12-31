@@ -139,7 +139,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_controllers_customercontroller.CreateCustomCausesRequest"
+                            "$ref": "#/definitions/internal_controllers_customcausescontroller.CreateCustomCausesRequest"
                         }
                     }
                 ],
@@ -295,7 +295,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/internal_controllers_customercontroller.CreateCustomCausesRequest"
+                            "$ref": "#/definitions/internal_controllers_customcausescontroller.CreateCustomCausesRequest"
                         }
                     }
                 ],
@@ -768,7 +768,7 @@
                 }
             }
         },
-        "internal_controllers_customercontroller.CreateCustomCausesRequest": {
+        "internal_controllers_customcausescontroller.CreateCustomCausesRequest": {
             "type": "object",
             "required": [
                 "name"
