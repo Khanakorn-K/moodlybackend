@@ -4,14 +4,15 @@ import (
 	"errors"
 	"moodly/internal/domain/entities"
 	"moodly/internal/domain/repositories"
+	"strconv"
 	"strings"
 	"time"
 )
 
 type MoodLogsServiceInterface interface {
 	CreateMoodLog(moodLog *entities.MoodLogEntity) error
-	GetMoodLogsByDate(userID uint, date string) ([]entities.MoodLogEntity, error)
-	UpdateMoodLog(moodLog *entities.MoodLogEntity) error
+	GetMoodLogs(userID uint, start, end, mood string) ([]entities.MoodLogEntity, error)
+	UpdateMoodLog(moodLog *entities.MoodLogEntity, writeNote bool) error
 	DeleteMoodLog(id uint, userID uint) error
 }
 
@@ -24,7 +25,6 @@ func NewMoodLogsService(repo repositories.MoodLogRepositoryInterface) MoodLogsSe
 }
 
 func (s *moodLogsService) CreateMoodLog(moodLog *entities.MoodLogEntity) error {
-	moodLog.Note = strings.TrimSpace(moodLog.Note)
 	moodLog.Causes = strings.TrimSpace(moodLog.Causes)
 
 	if moodLog.UserID == 0 {
@@ -36,33 +36,45 @@ func (s *moodLogsService) CreateMoodLog(moodLog *entities.MoodLogEntity) error {
 	}
 
 	if moodLog.Causes == "" {
-		return errors.New("causes is required")
+		return &repositories.ValidationError{Code: "MISSING_CAUSES"}
 	}
 
 	return s.repo.CreateMoodLog(moodLog)
 }
 
-func (s *moodLogsService) GetMoodLogsByDate(userID uint, date string) ([]entities.MoodLogEntity, error) {
-	date = strings.TrimSpace(date)
-
+func (s *moodLogsService) GetMoodLogs(userID uint, start, end, mood string) ([]entities.MoodLogEntity, error) {
 	if userID == 0 {
 		return nil, errors.New("user id is required")
 	}
-
-	if date == "" {
-		return nil, errors.New("date is required")
+	var from, to time.Time
+	var score int
+	var err error
+	if start != "" {
+		if from, err = parseDate(start); err != nil {
+			return nil, err
+		}
 	}
-
-	parsedDate, err := time.Parse("2006-01-02", date)
-	if err != nil {
-		return nil, ErrInvalidDateFormat
+	if end != "" {
+		if to, err = parseDate(end); err != nil {
+			return nil, err
+		}
+		if to.Before(from) {
+			return nil, &repositories.ValidationError{Code: "INVALID_DATE_RANGE"}
+		}
 	}
-
-	return s.repo.FindMoodLogsByDate(userID, parsedDate)
+	if mood != "" {
+		score, err = strconv.Atoi(mood)
+		if err != nil || validateMood(score) != nil {
+			return nil, &repositories.ValidationError{Code: "INVALID_MOOD"}
+		}
+	}
+	if !from.IsZero() && from.Equal(to) && score == 0 {
+		return s.repo.FindMoodLogsByDate(userID, from)
+	}
+	return s.repo.FindMoodLogs(userID, from, to, score)
 }
 
-func (s *moodLogsService) UpdateMoodLog(moodLog *entities.MoodLogEntity) error {
-	moodLog.Note = strings.TrimSpace(moodLog.Note)
+func (s *moodLogsService) UpdateMoodLog(moodLog *entities.MoodLogEntity, writeNote bool) error {
 	moodLog.Causes = strings.TrimSpace(moodLog.Causes)
 
 	if moodLog.ID == 0 {
@@ -78,10 +90,10 @@ func (s *moodLogsService) UpdateMoodLog(moodLog *entities.MoodLogEntity) error {
 	}
 
 	if moodLog.Causes == "" {
-		return errors.New("causes is required")
+		return &repositories.ValidationError{Code: "MISSING_CAUSES"}
 	}
 
-	return s.repo.UpdateMoodLog(moodLog)
+	return s.repo.UpdateMoodLog(moodLog, writeNote)
 }
 
 func (s *moodLogsService) DeleteMoodLog(id uint, userID uint) error {
@@ -98,7 +110,7 @@ func (s *moodLogsService) DeleteMoodLog(id uint, userID uint) error {
 
 func validateMood(mood int) error {
 	if mood < 1 || mood > 5 {
-		return errors.New("mood must be between 1 and 5")
+		return &repositories.ValidationError{Code: "INVALID_MOOD"}
 	}
 
 	return nil

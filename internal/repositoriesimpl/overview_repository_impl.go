@@ -36,9 +36,9 @@ func (r *OverviewRepositoryImpl) FindMoodLogsByDateRange(
 
 	err := r.db.
 		Where("user_id = ?", userID).
-		Where("created_at >= ?", startDate).
-		Where("created_at < ?", endDate.AddDate(0, 0, 1)).
-		Order("created_at ASC").
+		Where("datetime(created_at) >= datetime(?)", startDate).
+		Where("datetime(created_at) < datetime(?)", endDate.AddDate(0, 0, 1)).
+		Order("julianday(created_at) ASC, id ASC").
 		Find(&moodLogs).Error
 
 	if err != nil {

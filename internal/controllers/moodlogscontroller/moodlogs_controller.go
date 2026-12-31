@@ -6,6 +6,8 @@ import (
 	"moodly/pkg"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -27,39 +29,51 @@ func NewMoodLogsController(service services.MoodLogsServiceInterface) *MoodLogsC
 // @Produce json
 // @Security BearerAuth
 // @Param request body MoodlogsCreateRequest true "MoodlogsCreate Request"
-// @Success 201 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 201 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /mood-logs/create-mood-log [post]
 func (mc *MoodLogsController) CreateMoodLog(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
 	var req MoodlogsCreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.CreateAPIErrorResponse(c, 400, "INVALID_REQUEST_BODY")
 		return
 	}
 
 	moodLog := entities.MoodLogEntity{
 		UserID: userID,
 		Mood:   req.Mood,
-		Note:   req.Note,
-		Causes: req.Causes,
+		Causes: string(req.Causes),
 	}
 
+	if moodLog.Causes == "" {
+		moodLog.Causes = "[]"
+	}
+	moodLog.Note = req.Note
+	if req.CreatedAt != nil {
+		created := *req.CreatedAt
+		// The Next.js client serializes local clock readings with a Z suffix.
+		if strings.HasPrefix(c.FullPath(), "/api/") {
+			created = time.Date(created.Year(), created.Month(), created.Day(), created.Hour(), created.Minute(), created.Second(), created.Nanosecond(), services.JournalZone)
+		}
+		if req.CreatedAt.IsZero() || created.After(time.Now()) {
+			pkg.CreateAPIErrorResponse(c, 400, "INVALID_DATE_FORMAT")
+			return
+		}
+		moodLog.CreatedAt = created.In(services.JournalZone)
+	}
 	if err := mc.service.CreateMoodLog(&moodLog); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"message":  "mood log created",
-		"mood_log": moodLog,
-	})
+	pkg.CreateAPIResponse(c, http.StatusCreated, moodResponse(moodLog))
 }
 
 // GetMoodLogsByDate godoc
@@ -70,29 +84,36 @@ func (mc *MoodLogsController) CreateMoodLog(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param date query string true "Date (YYYY-MM-DD)"
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Param startDate query string false "First day (YYYY-MM-DD)"
+// @Param endDate query string false "Last day (YYYY-MM-DD)"
+// @Param mood query int false "Mood 1-5"
+// @Param date query string false "Date (YYYY-MM-DD)"
+// @Success 200 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /mood-logs/get-mood-logs [get]
 func (mc *MoodLogsController) GetMoodLogsByDate(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
-	date := c.Query("date")
-
-	moodLogs, err := mc.service.GetMoodLogsByDate(userID, date)
+	start, end := c.Query("startDate"), c.Query("endDate")
+	if day := c.Query("date"); day != "" {
+		start, end = day, day
+	}
+	moodLogs, err := mc.service.GetMoodLogs(userID, start, end, c.Query("mood"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"mood_logs": moodLogs,
-	})
+	rows := make([]MoodResponse, 0, len(moodLogs))
+	for _, row := range moodLogs {
+		rows = append(rows, moodResponse(row))
+	}
+	pkg.CreateAPIResponse(c, http.StatusOK, gin.H{"data": rows, "total": len(rows), "page": 1})
 }
 
 // UpdateMoodLog godoc
@@ -105,26 +126,27 @@ func (mc *MoodLogsController) GetMoodLogsByDate(c *gin.Context) {
 // @Security BearerAuth
 // @Param id path int true "Mood Log ID"
 // @Param request body MoodlogsCreateRequest true "Update Mood Log Request"
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /mood-logs/update-mood-log/{id} [patch]
+// @Router /mood-logs/update-mood-log/{id} [put]
 func (mc *MoodLogsController) UpdateMoodLog(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid mood log id"})
+	id, err := strconv.ParseUint(c.Param("id"), 10, 0)
+	if err != nil || id == 0 {
+		pkg.CreateAPIErrorResponse(c, http.StatusNotFound, "NOT_FOUND")
 		return
 	}
 
 	var req MoodlogsCreateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.CreateAPIErrorResponse(c, 400, "INVALID_REQUEST_BODY")
 		return
 	}
 
@@ -132,19 +154,19 @@ func (mc *MoodLogsController) UpdateMoodLog(c *gin.Context) {
 		ID:     uint(id),
 		UserID: uint(userID),
 		Mood:   req.Mood,
-		Note:   req.Note,
-		Causes: req.Causes,
+		Causes: string(req.Causes),
 	}
 
-	if err := mc.service.UpdateMoodLog(&moodLog); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+	if moodLog.Causes == "" {
+		moodLog.Causes = "[]"
+	}
+	moodLog.Note = req.Note
+	if err := mc.service.UpdateMoodLog(&moodLog, req.noteProvided); err != nil {
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message":  "mood log updated",
-		"mood_log": &moodLog,
-	})
+	pkg.CreateAPIResponse(c, http.StatusOK, moodResponse(moodLog))
 }
 
 // DeleteMoodLog godoc
@@ -156,29 +178,27 @@ func (mc *MoodLogsController) UpdateMoodLog(c *gin.Context) {
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "Mood Log ID"
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /mood-logs/delete-mood-log/{id} [delete]
 func (mc *MoodLogsController) DeleteMoodLog(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid mood log id"})
+	id, err := strconv.ParseUint(c.Param("id"), 10, 0)
+	if err != nil || id == 0 {
+		pkg.CreateAPIErrorResponse(c, http.StatusNotFound, "NOT_FOUND")
 		return
 	}
 
 	if err := mc.service.DeleteMoodLog(uint(id), userID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "mood log deleted",
-	})
+	pkg.CreateAPIResponse(c, http.StatusOK, gin.H{"success": true})
 }

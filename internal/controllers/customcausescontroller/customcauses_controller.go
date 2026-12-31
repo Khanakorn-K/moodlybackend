@@ -27,21 +27,21 @@ func NewCustomCauseController(service services.CustomCauseServiceInterface) *Cus
 // @Produce json
 // @Security BearerAuth
 // @Param request body CreateCustomCausesRequest true "Create Custom Cause Request"
-// @Success 201 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 201 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /custom-causes/create-custom-cause [post]
 func (cc *CustomCauseController) CreateCause(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
 	var req CreateCustomCausesRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.CreateAPIErrorResponse(c, 400, "INVALID_REQUEST_BODY")
 		return
 	}
 
@@ -50,15 +50,15 @@ func (cc *CustomCauseController) CreateCause(c *gin.Context) {
 		Name:   req.Name,
 	}
 
+	if req.CreatedAt != nil {
+		customcauses.CreatedAt = *req.CreatedAt
+	}
 	if err := cc.service.CreateCause(&customcauses); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{
-		"message": "cause created",
-		"cause":   customcauses.Name,
-	})
+	pkg.CreateAPIResponse(c, http.StatusCreated, causeResponse(customcauses))
 }
 
 // GetCauses godoc
@@ -69,26 +69,28 @@ func (cc *CustomCauseController) CreateCause(c *gin.Context) {
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /custom-causes/get-custom-causes [get]
 func (cc *CustomCauseController) GetCauses(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
 	causes, err := cc.service.GetCauses(userID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"causes": causes,
-	})
+	rows := make([]CauseResponse, 0, len(causes))
+	for _, row := range causes {
+		rows = append(rows, causeResponse(row))
+	}
+	pkg.CreateAPIResponse(c, http.StatusOK, rows)
 }
 
 // UpdateCause godoc
@@ -101,27 +103,27 @@ func (cc *CustomCauseController) GetCauses(c *gin.Context) {
 // @Security BearerAuth
 // @Param id path int true "Cause ID"
 // @Param request body CreateCustomCausesRequest true "Update Custom Cause Request"
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /custom-causes/update-custom-cause/{id} [patch]
 func (cc *CustomCauseController) UpdateCause(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid cause id"})
+	id, err := strconv.ParseUint(c.Param("id"), 10, 0)
+	if err != nil || id == 0 {
+		pkg.CreateAPIErrorResponse(c, http.StatusNotFound, "NOT_FOUND")
 		return
 	}
 
 	var req CreateCustomCausesRequest
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.CreateAPIErrorResponse(c, 400, "INVALID_REQUEST_BODY")
 		return
 	}
 
@@ -132,48 +134,43 @@ func (cc *CustomCauseController) UpdateCause(c *gin.Context) {
 	}
 
 	if err := cc.service.UpdateCause(&cause); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "cause updated",
-		"cause":   cause,
-	})
+	pkg.CreateAPIResponse(c, http.StatusOK, causeResponse(cause))
 }
 
 // DeleteCause godoc
 //
 // @Summary Delete Custom Cause
-// @Description Delete a custom cause by ID
+// @Description Delete the cause and all matching mood logs for the authenticated user
 // @Tags Custom Cause
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path int true "Cause ID"
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /custom-causes/delete-custom-cause/{id} [delete]
 func (cc *CustomCauseController) DeleteCause(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid cause id"})
+	id, err := strconv.ParseUint(c.Param("id"), 10, 0)
+	if err != nil || id == 0 {
+		pkg.CreateAPIErrorResponse(c, http.StatusNotFound, "NOT_FOUND")
 		return
 	}
 
 	if err := cc.service.DeleteCause(uint(id), userID); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "cause deleted",
-	})
+	pkg.CreateAPIResponse(c, http.StatusOK, gin.H{"message": "ลบสาเหตุและประวัติที่เกี่ยวข้องเรียบร้อย"})
 }

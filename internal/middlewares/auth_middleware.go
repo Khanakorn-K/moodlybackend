@@ -1,6 +1,7 @@
 package middlewares
 
 import (
+	"moodly/pkg"
 	"net/http"
 	"strings"
 
@@ -16,18 +17,14 @@ type AuthClaims struct {
 func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"message": "authorization header is required",
-			})
+		if jwtSecret == "" || authHeader == "" {
+			pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 			return
 		}
 
 		parts := strings.Split(authHeader, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"message": "invalid authorization format",
-			})
+			pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 			return
 		}
 
@@ -39,16 +36,12 @@ func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
 		}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 		if err != nil || !token.Valid {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"message": "invalid or expired token",
-			})
+			pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 			return
 		}
 
 		if claims.UserID == 0 {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"message": "invalid user id in token",
-			})
+			pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 			return
 		}
 

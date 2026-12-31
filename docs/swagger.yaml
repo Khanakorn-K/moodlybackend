@@ -10,20 +10,6 @@ definitions:
     - email
     - password
     type: object
-  internal_controllers_authcontroller.OAuthGoogleLoginRequest:
-    properties:
-      email:
-        type: string
-      name:
-        type: string
-      provider:
-        type: string
-      providerAccountId:
-        type: string
-    required:
-    - email
-    - providerAccountId
-    type: object
   internal_controllers_authcontroller.RegisterRequest:
     properties:
       email:
@@ -40,10 +26,10 @@ definitions:
     type: object
   internal_controllers_customcausescontroller.CreateCustomCausesRequest:
     properties:
+      createdAt:
+        type: string
       name:
         type: string
-    required:
-    - name
     type: object
   internal_controllers_insightcontroller.InsightResultResponse:
     properties:
@@ -65,6 +51,11 @@ definitions:
   internal_controllers_moodlogscontroller.MoodlogsCreateRequest:
     properties:
       causes:
+        description: A cause name or an array of names.
+        items:
+          type: string
+        type: array
+      createdAt:
         type: string
       mood:
         maximum: 5
@@ -73,7 +64,6 @@ definitions:
       note:
         type: string
     required:
-    - causes
     - mood
     type: object
   internal_controllers_overviewcontroller.CauseSummaryResponse:
@@ -142,7 +132,7 @@ definitions:
       date:
         type: string
       id:
-        type: integer
+        type: string
       mood:
         type: integer
       note:
@@ -175,6 +165,14 @@ definitions:
       totalLogs:
         type: integer
     type: object
+  pkg.APIResponse:
+    properties:
+      code:
+        type: integer
+      data: {}
+      status:
+        type: integer
+    type: object
 host: 13.250.43.50:8080
 info:
   contact: {}
@@ -203,29 +201,6 @@ paths:
             additionalProperties: true
             type: object
       summary: Login User
-      tags:
-      - Auth
-  /auth/oauth/google:
-    post:
-      consumes:
-      - application/json
-      description: Login user account with Google OAuth
-      parameters:
-      - description: OAuth Google Login Request
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/internal_controllers_authcontroller.OAuthGoogleLoginRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties: true
-            type: object
-      summary: Login User OAuth
       tags:
       - Auth
   /auth/register:
@@ -269,18 +244,15 @@ paths:
         "201":
           description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Create Custom Cause
@@ -290,7 +262,8 @@ paths:
     delete:
       consumes:
       - application/json
-      description: Delete a custom cause by ID
+      description: Delete the cause and all matching mood logs for the authenticated
+        user
       parameters:
       - description: Cause ID
         in: path
@@ -303,18 +276,15 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Delete Custom Cause
@@ -331,18 +301,15 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Get Custom Causes
@@ -371,18 +338,15 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Update Custom Cause
@@ -397,7 +361,6 @@ paths:
       - description: Selected Date (YYYY-MM-DD)
         in: query
         name: selectedDate
-        required: true
         type: string
       produces:
       - application/json
@@ -405,22 +368,24 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_controllers_insightcontroller.InsightResultResponse'
+            allOf:
+            - $ref: '#/definitions/pkg.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_controllers_insightcontroller.InsightResultResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "500":
           description: Internal Server Error
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Get Insights
@@ -444,18 +409,15 @@ paths:
         "201":
           description: Created
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Create Mood Log
@@ -478,18 +440,15 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Delete Mood Log
@@ -501,10 +460,21 @@ paths:
       - application/json
       description: Get user's mood logs by date
       parameters:
+      - description: First day (YYYY-MM-DD)
+        in: query
+        name: startDate
+        type: string
+      - description: Last day (YYYY-MM-DD)
+        in: query
+        name: endDate
+        type: string
+      - description: Mood 1-5
+        in: query
+        name: mood
+        type: integer
       - description: Date (YYYY-MM-DD)
         in: query
         name: date
-        required: true
         type: string
       produces:
       - application/json
@@ -512,18 +482,15 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Get Mood Logs By Date
@@ -552,18 +519,51 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
+      security:
+      - BearerAuth: []
+      summary: Update Mood Log
+      tags:
+      - Moodlog
+    put:
+      consumes:
+      - application/json
+      description: Update an existing mood log
+      parameters:
+      - description: Mood Log ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Update Mood Log Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_controllers_moodlogscontroller.MoodlogsCreateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pkg.APIResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pkg.APIResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Update Mood Log
@@ -586,17 +586,20 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_controllers_overviewcontroller.MonthlyAverageMoodResponse'
+            allOf:
+            - $ref: '#/definitions/pkg.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_controllers_overviewcontroller.MonthlyAverageMoodResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Get Monthly Average Mood
@@ -624,17 +627,20 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/internal_controllers_overviewcontroller.OverviewResponse'
+            allOf:
+            - $ref: '#/definitions/pkg.APIResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_controllers_overviewcontroller.OverviewResponse'
+              type: object
         "400":
           description: Bad Request
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
         "401":
           description: Unauthorized
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/pkg.APIResponse'
       security:
       - BearerAuth: []
       summary: Get Overview

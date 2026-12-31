@@ -1,36 +1,42 @@
 package pkg
 
-import "github.com/gin-gonic/gin"
+import (
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"moodly/internal/domain/repositories"
+)
 
 type APIResponse struct {
-	Success    bool        `json:"success"`
-	StatusCode int         `json:"statusCode"`
-	Data       interface{} `json:"data"`
-	Error      *APIError   `json:"error,omitempty"`
+	Status int `json:"status"`
+	Data   any `json:"data"`
+	Code   int `json:"code"`
 }
 
-type APIError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+func CreateAPIResponse(c *gin.Context, status int, data any) {
+	c.JSON(status, APIResponse{Status: status, Data: data, Code: status})
 }
 
-func CreateAPIResponse(c *gin.Context, statusCode int, data interface{}) {
-	c.JSON(statusCode, APIResponse{
-		Success:    true,
-		StatusCode: statusCode,
-		Data:       data,
-		Error:      nil,
-	})
+func CreateAPIErrorResponse(c *gin.Context, status int, code string) {
+	c.Abort()
+	CreateAPIResponse(c, status, gin.H{"error": code})
 }
 
-func CreateAPIErrorResponse(c *gin.Context, statusCode int, code string, message string) {
-	c.JSON(statusCode, APIResponse{
-		Success:    false,
-		StatusCode: statusCode,
-		Data:       nil,
-		Error: &APIError{
-			Code:    code,
-			Message: message,
-		},
-	})
+func JournalError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		CreateAPIErrorResponse(c, http.StatusNotFound, "NOT_FOUND")
+	case errors.Is(err, repositories.ErrDuplicateCause):
+		CreateAPIErrorResponse(c, http.StatusBadRequest, "ALREADY_EXISTS")
+	default:
+		var invalid *repositories.ValidationError
+		if errors.As(err, &invalid) {
+			CreateAPIErrorResponse(c, http.StatusBadRequest, invalid.Code)
+			return
+		}
+		_ = c.Error(err)
+		CreateAPIErrorResponse(c, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR")
+	}
 }

@@ -1,6 +1,9 @@
 package overviewcontroller
 
-import "moodly/internal/services"
+import (
+	"fmt"
+	"moodly/internal/services"
+)
 
 type DailyCauseDistributionResponse struct {
 	Cause string `json:"cause"`
@@ -20,7 +23,7 @@ type MoodDistributionResponse struct {
 }
 
 type MoodNoteResponse struct {
-	ID        uint     `json:"id"`
+	ID        string   `json:"id"`
 	Date      string   `json:"date"`
 	Mood      int      `json:"mood"`
 	Note      string   `json:"note"`
@@ -113,7 +116,7 @@ func toMoodNoteResponses(items []services.MoodNote) []MoodNoteResponse {
 	result := make([]MoodNoteResponse, 0, len(items))
 	for _, item := range items {
 		result = append(result, MoodNoteResponse{
-			ID:        item.ID,
+			ID:        fmt.Sprint(item.ID),
 			Date:      item.Date,
 			Mood:      item.Mood,
 			Note:      item.Note,

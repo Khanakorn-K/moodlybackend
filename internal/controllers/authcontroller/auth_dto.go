@@ -11,13 +11,6 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
-type OAuthGoogleLoginRequest struct {
-	Email             string `json:"email" binding:"required,email"`
-	Name              string `json:"name"`
-	Provider          string `json:"provider"`
-	ProviderAccountID string `json:"providerAccountId" binding:"required"`
-}
-
 type UserResponse struct {
 	ID    uint   `json:"id"`
 	Name  string `json:"name"`

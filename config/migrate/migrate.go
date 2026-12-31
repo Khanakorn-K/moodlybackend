@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"moodly/config/initializers"
 	"moodly/internal/domain/entities"
 )
@@ -12,10 +13,12 @@ func init() {
 
 func main() {
 	//ถ้ามีการเพิ่ม model หรือแก้ไข อย่าลืม migrate
-	initializers.DB.AutoMigrate(
+	if err := initializers.DB.AutoMigrate(
 		&entities.UserEntity{},
-		&entities.OAuthAccountEntity{},
 		&entities.MoodLogEntity{},
 		&entities.CustomCauseEntity{},
-	)
+		&entities.StreakEntity{},
+	); err != nil {
+		log.Fatal("migration failed: ", err)
+	}
 }

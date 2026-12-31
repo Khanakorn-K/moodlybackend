@@ -31,10 +31,12 @@ func RegisterRoutes(r *gin.Engine) {
 		ginSwagger.WrapHandler(swaggerFiles.Handler),
 	)
 	registerAuthRoutes(r)
-	registerMoodLogsRoutes(r, secret, apiRateLimiter)
-	registerCustomCauseRoutes(r, secret, apiRateLimiter)
-	registerInsightRoutes(r, secret, apiRateLimiter)
-	registerOverviewRoutes(r, secret, apiRateLimiter)
+	for _, group := range []*gin.RouterGroup{&r.RouterGroup, r.Group("/api")} {
+		registerMoodLogsRoutes(group, secret, apiRateLimiter)
+		registerCustomCauseRoutes(group, secret, apiRateLimiter)
+		registerInsightRoutes(group, secret, apiRateLimiter)
+		registerOverviewRoutes(group, secret, apiRateLimiter)
+	}
 }
 
 func registerAuthRoutes(r *gin.Engine) {
@@ -54,12 +56,9 @@ func registerAuthRoutes(r *gin.Engine) {
 
 	auth.POST("/register", authController.HandleRegister)
 	auth.POST("/login", authController.HandleLogin)
-
-	// สำหรับ NextAuth ส่ง profile จาก Google มาให้ backend
-	auth.POST("/oauth/google", authController.HandleOAuthGoogleLogin)
 }
 
-func registerMoodLogsRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
+func registerMoodLogsRoutes(r *gin.RouterGroup, secret string, rateLimiter gin.HandlerFunc) {
 	moodLogsRepo := repositoriesimpl.NewMoodLogsRepository(initializers.DB, initializers.RedisClient)
 	moodLogsService := services.NewMoodLogsService(moodLogsRepo)
 	moodLogsController := moodlogscontroller.NewMoodLogsController(moodLogsService)
@@ -69,11 +68,12 @@ func registerMoodLogsRoutes(r *gin.Engine, secret string, rateLimiter gin.Handle
 
 	mood.POST("/create-mood-log", moodLogsController.CreateMoodLog)
 	mood.GET("/get-mood-logs", moodLogsController.GetMoodLogsByDate)
+	mood.PUT("/update-mood-log/:id", moodLogsController.UpdateMoodLog)
 	mood.PATCH("/update-mood-log/:id", moodLogsController.UpdateMoodLog)
 	mood.DELETE("/delete-mood-log/:id", moodLogsController.DeleteMoodLog)
 }
 
-func registerCustomCauseRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
+func registerCustomCauseRoutes(r *gin.RouterGroup, secret string, rateLimiter gin.HandlerFunc) {
 	customCauseRepo := repositoriesimpl.NewCustomCauseRepositoryImpl(initializers.DB, initializers.RedisClient)
 	customCauseService := services.NewCustomCauseService(customCauseRepo)
 	customCauseController := customcausescontroller.NewCustomCauseController(customCauseService)
@@ -87,7 +87,7 @@ func registerCustomCauseRoutes(r *gin.Engine, secret string, rateLimiter gin.Han
 	cause.DELETE("/delete-custom-cause/:id", customCauseController.DeleteCause)
 }
 
-func registerInsightRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
+func registerInsightRoutes(r *gin.RouterGroup, secret string, rateLimiter gin.HandlerFunc) {
 	insightRepo := repositoriesimpl.NewInsightRepositoryImpl(initializers.DB, initializers.RedisClient)
 	insightService := services.NewInsightService(insightRepo)
 	insightController := insightcontroller.NewInsightController(insightService)
@@ -98,7 +98,7 @@ func registerInsightRoutes(r *gin.Engine, secret string, rateLimiter gin.Handler
 	insight.GET("/get-insights", insightController.GetInsights)
 }
 
-func registerOverviewRoutes(r *gin.Engine, secret string, rateLimiter gin.HandlerFunc) {
+func registerOverviewRoutes(r *gin.RouterGroup, secret string, rateLimiter gin.HandlerFunc) {
 	overviewRepo := repositoriesimpl.NewOverviewRepositoryImpl(initializers.DB, initializers.RedisClient)
 	overviewService := services.NewOverviewService(overviewRepo)
 	overviewController := overviewcontroller.NewOverviewController(overviewService)

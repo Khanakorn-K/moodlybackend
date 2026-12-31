@@ -39,7 +39,7 @@ func (r *InsightRepositoryImpl) FindInsightLogs(
 		startDate := *selectedDate
 		endDate := startDate.AddDate(0, 0, 1)
 
-		query = query.Where("created_at >= ? AND created_at < ?", startDate, endDate)
+		query = query.Where("datetime(created_at) >= datetime(?) AND datetime(created_at) < datetime(?)", startDate, endDate)
 	}
 
 	if err := query.Find(&moodLogs).Error; err != nil {

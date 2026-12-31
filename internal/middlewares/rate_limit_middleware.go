@@ -100,10 +100,7 @@ func RateLimitMiddleware(client *redis.Client, cfg RateLimitConfig) gin.HandlerF
 			}
 
 			c.Header("Retry-After", strconv.Itoa(retryAfter))
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"message":     "too many requests, please try again later",
-				"retry_after": retryAfter,
-			})
+			pkg.CreateAPIErrorResponse(c, http.StatusTooManyRequests, "RATE_LIMITED")
 			return
 		}
 

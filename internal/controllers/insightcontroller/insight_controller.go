@@ -1,7 +1,6 @@
 package insightcontroller
 
 import (
-	"errors"
 	"moodly/internal/services"
 	"moodly/pkg"
 	"moodly/utils"
@@ -26,44 +25,21 @@ func NewInsightController(service services.InsightServiceInterface) *InsightCont
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param selectedDate query string true "Selected Date (YYYY-MM-DD)"
-// @Success 200 {object} InsightResultResponse
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
-// @Failure 500 {object} map[string]interface{}
+// @Param selectedDate query string false "Selected Date (YYYY-MM-DD)"
+// @Success 200 {object} pkg.APIResponse{data=InsightResultResponse}
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
+// @Failure 500 {object} pkg.APIResponse
 // @Router /insights/get-insights [get]
 func (ic *InsightController) GetInsights(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		pkg.CreateAPIErrorResponse(
-			c,
-			http.StatusUnauthorized,
-			"UNAUTHORIZED",
-			"unauthorized",
-		)
+		pkg.CreateAPIErrorResponse(c, 401, "UNAUTHORIZED")
 		return
 	}
-
-	selectedDate := c.Query("selectedDate")
-
-	result, err := ic.service.GetInsights(userID, selectedDate)
+	result, err := ic.service.GetInsights(userID, c.Query("selectedDate"))
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidDateFormat) {
-			pkg.CreateAPIErrorResponse(
-				c,
-				http.StatusBadRequest,
-				"INVALID_DATE_FORMAT",
-				err.Error(),
-			)
-			return
-		}
-
-		pkg.CreateAPIErrorResponse(
-			c,
-			http.StatusInternalServerError,
-			"INTERNAL_SERVER_ERROR",
-			"internal server error",
-		)
+		pkg.JournalError(c, err)
 		return
 	}
 	mapperResult := &InsightResultResponse{

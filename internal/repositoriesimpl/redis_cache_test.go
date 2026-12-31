@@ -17,6 +17,7 @@ import (
 	"moodly/internal/domain/entities"
 
 	"github.com/redis/go-redis/v9"
+	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
@@ -272,9 +273,11 @@ func (d *mockDialector) Initialize(db *gorm.DB) error {
 	return nil
 }
 
-func (d *mockDialector) Migrator(db *gorm.DB) gorm.Migrator                 { return nil }
-func (d *mockDialector) DataTypeOf(field *schema.Field) string              { return "text" }
-func (d *mockDialector) DefaultValueOf(field *schema.Field) clause.Expression { return clause.Expr{SQL: "NULL"} }
+func (d *mockDialector) Migrator(db *gorm.DB) gorm.Migrator    { return nil }
+func (d *mockDialector) DataTypeOf(field *schema.Field) string { return "text" }
+func (d *mockDialector) DefaultValueOf(field *schema.Field) clause.Expression {
+	return clause.Expr{SQL: "NULL"}
+}
 func (d *mockDialector) BindVarTo(writer clause.Writer, stmt *gorm.Statement, v interface{}) {
 	_ = writer.WriteByte('?')
 }
@@ -358,51 +361,6 @@ func TestAuthRepository_RedisCacheHitMissAndPasswordPreserved(t *testing.T) {
 	}
 }
 
-func TestAuthRepository_OAuthCacheAndOwnershipCheck(t *testing.T) {
-	mr, client := startMiniRedis(t)
-	dbCalls := 0
-
-	db := openMockDB(t, &mockDialector{
-		onQuery: func(tx *gorm.DB) {
-			dbCalls++
-			dest := tx.Statement.Dest.(*entities.OAuthAccountEntity)
-			*dest = entities.OAuthAccountEntity{
-				ID:                7,
-				UserID:            10,
-				Provider:          "google",
-				ProviderAccountID: "sub-123",
-			}
-		},
-	})
-
-	repo := NewAuthRepositoryImpl(db, client)
-
-	acc, err := repo.FindOrCreateOAuthAccount(10, "google", "sub-123")
-	if err != nil || acc.ID != 7 {
-		t.Fatalf("expected account ID 7, got %+v, err=%v", acc, err)
-	}
-	if dbCalls != 1 {
-		t.Fatalf("expected 1 DB call, got %d", dbCalls)
-	}
-	if _, ok := mr.get("auth:oauth:google:sub-123"); !ok {
-		t.Fatal("expected oauth account cached")
-	}
-
-	// Cache Hit for same user.
-	acc2, err := repo.FindOrCreateOAuthAccount(10, "google", "sub-123")
-	if err != nil || acc2.UserID != 10 {
-		t.Fatalf("expected cached account for user 10, got %+v, err=%v", acc2, err)
-	}
-	if dbCalls != 1 {
-		t.Fatalf("expected cache hit without DB call, got %d", dbCalls)
-	}
-
-	// Cache Hit for different user must still fail ownership check.
-	if _, err := repo.FindOrCreateOAuthAccount(99, "google", "sub-123"); err == nil {
-		t.Fatal("expected error when oauth account belongs to another user")
-	}
-}
-
 func TestMoodInsightOverview_CacheAndCrossRepoInvalidation(t *testing.T) {
 	mr, client := startMiniRedis(t)
 	moodDBCalls := 0
@@ -410,26 +368,15 @@ func TestMoodInsightOverview_CacheAndCrossRepoInvalidation(t *testing.T) {
 	overviewDBCalls := 0
 
 	sampleLogs := []entities.MoodLogEntity{
-		{ID: 1, UserID: 5, Mood: 4, Note: "good", Causes: "work"},
+		{ID: 1, UserID: 5, Mood: 4, Causes: "work"},
 	}
 
-	moodDB := openMockDB(t, &mockDialector{
-		onQuery: func(tx *gorm.DB) {
-			moodDBCalls++
-			dest := tx.Statement.Dest.(*[]entities.MoodLogEntity)
-			*dest = sampleLogs
-		},
-		onCreate: func(tx *gorm.DB) {
-			log := tx.Statement.Dest.(*entities.MoodLogEntity)
-			log.ID = 2
-		},
-		onUpdate: func(tx *gorm.DB) {
-			tx.RowsAffected = 1
-		},
-		onDelete: func(tx *gorm.DB) {
-			tx.RowsAffected = 1
-		},
-	})
+	moodDB := journalTestDB(t)
+	sampleLogs[0].CreatedAt = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	if err := moodDB.Create(&sampleLogs[0]).Error; err != nil {
+		t.Fatal(err)
+	}
+	moodDB.Callback().Query().After("gorm:query").Register("count_reads", func(_ *gorm.DB) { moodDBCalls++ })
 	insightDB := openMockDB(t, &mockDialector{
 		onQuery: func(tx *gorm.DB) {
 			insightDBCalls++
@@ -497,7 +444,7 @@ func TestMoodInsightOverview_CacheAndCrossRepoInvalidation(t *testing.T) {
 	// Re-populate and test UpdateMoodLog & DeleteMoodLog invalidation.
 	_, _ = moodRepo.FindMoodLogsByDate(5, day)
 	_, _ = overviewRepo.FindMoodLogsByDateRange(5, start, end)
-	if err := moodRepo.UpdateMoodLog(&entities.MoodLogEntity{ID: 1, UserID: 5, Mood: 3, Causes: "work"}); err != nil {
+	if err := moodRepo.UpdateMoodLog(&entities.MoodLogEntity{ID: 1, UserID: 5, Mood: 3, Causes: "work"}, true); err != nil {
 		t.Fatalf("unexpected update error: %v", err)
 	}
 	if _, ok := mr.get("mood_logs:user:5:date:2026-12-30"); ok {
@@ -520,24 +467,11 @@ func TestCustomCauseRepository_CacheHitMissAndInvalidation(t *testing.T) {
 	mr, client := startMiniRedis(t)
 	dbCalls := 0
 
-	db := openMockDB(t, &mockDialector{
-		onQuery: func(tx *gorm.DB) {
-			dbCalls++
-			dest := tx.Statement.Dest.(*[]entities.CustomCauseEntity)
-			*dest = []entities.CustomCauseEntity{{ID: 1, UserID: 3, Name: "Exercise"}}
-		},
-		onCreate: func(tx *gorm.DB) {
-			cause := tx.Statement.Dest.(*entities.CustomCauseEntity)
-			cause.ID = 2
-		},
-		onUpdate: func(tx *gorm.DB) {
-			tx.RowsAffected = 1
-		},
-		onDelete: func(tx *gorm.DB) {
-			tx.RowsAffected = 1
-		},
-	})
-
+	db := journalTestDB(t)
+	if err := db.Create(&entities.CustomCauseEntity{UserID: 3, Name: "Exercise"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	db.Callback().Query().After("gorm:query").Register("count_reads", func(_ *gorm.DB) { dbCalls++ })
 	repo := NewCustomCauseRepositoryImpl(db, client)
 
 	// Cache Miss -> DB -> Cache Set
@@ -613,5 +547,57 @@ func TestCustomCauseRepository_NilRedisFallback(t *testing.T) {
 	}
 	if err := repo.Create(&entities.CustomCauseEntity{UserID: 3, Name: "Music"}); err != nil {
 		t.Fatalf("unexpected create error with nil redis: %v", err)
+	}
+}
+
+func journalTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetMaxOpenConns(1)
+	t.Cleanup(func() { conn.Close() })
+	if err := db.AutoMigrate(&entities.CustomCauseEntity{}, &entities.MoodLogEntity{}, &entities.StreakEntity{}); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func TestJournalRollback(t *testing.T) {
+	db := journalTestDB(t)
+	causes := NewCustomCauseRepositoryImpl(db, nil)
+	logs := NewMoodLogsRepository(db, nil)
+	cause := entities.CustomCauseEntity{UserID: 1, Name: "study"}
+	if err := causes.Create(&cause); err != nil {
+		t.Fatal(err)
+	}
+	if err := logs.CreateMoodLog(&entities.MoodLogEntity{UserID: 1, Mood: 4, Causes: "study"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TRIGGER reject_update BEFORE UPDATE ON mood_log_entities BEGIN SELECT RAISE(ABORT,'test failure'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	cause.Name = "changed"
+	if err := causes.Update(&cause); err == nil {
+		t.Fatal("expected transaction failure")
+	}
+	var original entities.CustomCauseEntity
+	if err := db.First(&original, cause.ID).Error; err != nil || original.Name != "study" {
+		t.Fatal(original, err)
+	}
+	if err := db.Exec("CREATE TRIGGER reject_streak BEFORE INSERT ON streak_entities BEGIN SELECT RAISE(ABORT,'test failure'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := logs.CreateMoodLog(&entities.MoodLogEntity{UserID: 2, Mood: 4, Causes: "study"}); err == nil {
+		t.Fatal("expected transaction failure")
+	}
+	var count int64
+	if err := db.Model(&entities.MoodLogEntity{}).Where("user_id = ?", 2).Count(&count).Error; err != nil || count != 0 {
+		t.Fatal(count, err)
 	}
 }

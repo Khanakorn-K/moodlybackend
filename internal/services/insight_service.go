@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-var ErrInvalidDateFormat = errors.New("invalid date format")
+var ErrInvalidDateFormat = &repositories.ValidationError{Code: "INVALID_DATE_FORMAT"}
 
 type InsightServiceInterface interface {
 	GetInsights(userID uint, selectedDate string) ([]entities.MoodLogEntity, error)
@@ -32,7 +32,7 @@ func (s *insightService) GetInsights(userID uint, selectedDate string) ([]entiti
 	var selectedDateFilter *time.Time
 
 	if selectedDate != "" {
-		parsedDate, err := time.Parse("2006-01-02", selectedDate)
+		parsedDate, err := parseDate(selectedDate)
 		if err != nil {
 			return nil, ErrInvalidDateFormat
 		}

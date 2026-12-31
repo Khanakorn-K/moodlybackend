@@ -25,24 +25,24 @@ func NewOverviewController(svc services.OverviewServiceInterface) *OverviewContr
 // @Produce json
 // @Security BearerAuth
 // @Param month query string true "Month (YYYY-MM)"
-// @Success 200 {object} MonthlyAverageMoodResponse
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse{data=MonthlyAverageMoodResponse}
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /overview/get-monthly-average-mood [get]
 func (oc *OverviewController) GetMonthlyAverageMood(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
 	result, err := oc.service.GetMonthlyAverageMood(userID, c.Query("month"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, toMonthlyAverageMoodResponse(result))
+	pkg.CreateAPIResponse(c, http.StatusOK, toMonthlyAverageMoodResponse(result))
 }
 
 // GetOverview godoc
@@ -55,22 +55,22 @@ func (oc *OverviewController) GetMonthlyAverageMood(c *gin.Context) {
 // @Security BearerAuth
 // @Param startDate query string true "Start Date (YYYY-MM-DD)"
 // @Param endDate query string true "End Date (YYYY-MM-DD)"
-// @Success 200 {object} OverviewResponse
-// @Failure 400 {object} map[string]interface{}
-// @Failure 401 {object} map[string]interface{}
+// @Success 200 {object} pkg.APIResponse{data=OverviewResponse}
+// @Failure 400 {object} pkg.APIResponse
+// @Failure 401 {object} pkg.APIResponse
 // @Router /overview/get-overview [get]
 func (oc *OverviewController) GetOverview(c *gin.Context) {
 	userID, ok := pkg.GetUserIDFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"message": "unauthorized"})
+		pkg.CreateAPIErrorResponse(c, http.StatusUnauthorized, "UNAUTHORIZED")
 		return
 	}
 
 	result, err := oc.service.GetOverview(userID, c.Query("startDate"), c.Query("endDate"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+		pkg.JournalError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, toOverviewResponse(result))
+	pkg.CreateAPIResponse(c, http.StatusOK, toOverviewResponse(result))
 }

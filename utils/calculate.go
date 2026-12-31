@@ -2,6 +2,7 @@ package utils
 
 import (
 	"encoding/json"
+	"math"
 	"moodly/internal/domain/entities"
 	"strconv"
 	"strings"
@@ -87,6 +88,10 @@ func ParseCauses(rawCauses string) []string {
 }
 
 func RoundOneDecimal(value float64) float64 {
+	// JS toFixed rounds exact positive halfway values up instead of to even.
+	if math.Mod(value, 0.5) == 0.25 {
+		return math.Round(value*10) / 10
+	}
 	result, _ := strconv.ParseFloat(strconv.FormatFloat(value, 'f', 1, 64), 64)
 	return result
 }

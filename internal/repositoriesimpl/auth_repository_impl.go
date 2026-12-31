@@ -53,47 +53,6 @@ func (c *cachedUser) toEntity() *entities.UserEntity {
 	}
 }
 
-// cachedOAuthAccount mirrors OAuthAccountEntity without json:"-" on token fields.
-type cachedOAuthAccount struct {
-	ID                uint       `json:"id"`
-	UserID            uint       `json:"user_id"`
-	Provider          string     `json:"provider"`
-	ProviderAccountID string     `json:"provider_account_id"`
-	AccessToken       string     `json:"access_token,omitempty"`
-	RefreshToken      string     `json:"refresh_token,omitempty"`
-	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-}
-
-func newCachedOAuthAccount(account *entities.OAuthAccountEntity) cachedOAuthAccount {
-	return cachedOAuthAccount{
-		ID:                account.ID,
-		UserID:            account.UserID,
-		Provider:          account.Provider,
-		ProviderAccountID: account.ProviderAccountID,
-		AccessToken:       account.AccessToken,
-		RefreshToken:      account.RefreshToken,
-		ExpiresAt:         account.ExpiresAt,
-		CreatedAt:         account.CreatedAt,
-		UpdatedAt:         account.UpdatedAt,
-	}
-}
-
-func (c *cachedOAuthAccount) toEntity() *entities.OAuthAccountEntity {
-	return &entities.OAuthAccountEntity{
-		ID:                c.ID,
-		UserID:            c.UserID,
-		Provider:          c.Provider,
-		ProviderAccountID: c.ProviderAccountID,
-		AccessToken:       c.AccessToken,
-		RefreshToken:      c.RefreshToken,
-		ExpiresAt:         c.ExpiresAt,
-		CreatedAt:         c.CreatedAt,
-		UpdatedAt:         c.UpdatedAt,
-	}
-}
-
 func (r *AuthRepositoryImpl) FindByEmail(email string) (*entities.UserEntity, error) {
 	key := authUserEmailCacheKey(email)
 
@@ -105,6 +64,9 @@ func (r *AuthRepositoryImpl) FindByEmail(email string) (*entities.UserEntity, er
 	// 2. ถ้าไม่มีใน Redis ค่อยไปดึงจาก DB (Cache Miss)
 	var user entities.UserEntity
 	err := r.db.Where("email = ?", email).First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -124,67 +86,6 @@ func (r *AuthRepositoryImpl) CreateUser(user *entities.UserEntity) error {
 	return nil
 }
 
-func (r *AuthRepositoryImpl) FindOrCreateOAuthAccount(
-	userID uint,
-	provider string,
-	providerAccountID string,
-) (*entities.OAuthAccountEntity, error) {
-	key := authOAuthCacheKey(provider, providerAccountID)
-
-	// 1. ลองอ่านจาก Redis ก่อน (Cache Hit)
-	if cached, ok := getCache[cachedOAuthAccount](r.redis, key); ok {
-		account := cached.toEntity()
-		if account.UserID != userID {
-			return nil, errors.New("oauth account already linked to another user")
-		}
-		return account, nil
-	}
-
-	// 2. ถ้าไม่มีใน Redis ค่อยไปดึงจาก DB (Cache Miss)
-	var account entities.OAuthAccountEntity
-
-	err := r.db.
-		Where("provider = ? AND provider_account_id = ?", provider, providerAccountID).
-		First(&account).Error
-
-	if err == nil {
-		if account.UserID != userID {
-			return nil, errors.New("oauth account already linked to another user")
-		}
-
-		// 3. เก็บลง Redis ไว้ใช้รอบถัดไป (ตั้งอายุ 10 นาที)
-		setCache(r.redis, key, newCachedOAuthAccount(&account), defaultCacheTTL)
-		return &account, nil
-	}
-
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
-
-	account = entities.OAuthAccountEntity{
-		UserID:            userID,
-		Provider:          provider,
-		ProviderAccountID: providerAccountID,
-	}
-
-	if err := r.db.Create(&account).Error; err != nil {
-		return nil, err
-	}
-
-	// 3. เก็บลง Redis ไว้ใช้รอบถัดไป (ตั้งอายุ 10 นาที)
-	setCache(r.redis, key, newCachedOAuthAccount(&account), defaultCacheTTL)
-
-	return &account, nil
-}
-
 func authUserEmailCacheKey(email string) string {
 	return fmt.Sprintf("auth:user:email:%s", strings.ToLower(strings.TrimSpace(email)))
-}
-
-func authOAuthCacheKey(provider string, providerAccountID string) string {
-	return fmt.Sprintf(
-		"auth:oauth:%s:%s",
-		strings.ToLower(strings.TrimSpace(provider)),
-		strings.TrimSpace(providerAccountID),
-	)
 }

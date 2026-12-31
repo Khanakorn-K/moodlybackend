@@ -82,7 +82,7 @@ func (s *overviewService) GetMonthlyAverageMood(userID uint, month string) (*Mon
 
 	month = strings.TrimSpace(month)
 	if month == "" {
-		return nil, errors.New("month is required")
+		return nil, &repositories.ValidationError{Code: "MONTH_REQUIRED"}
 	}
 
 	startDate, endDate, err := createMonthDateRange(month)
@@ -115,7 +115,7 @@ func (s *overviewService) GetOverview(userID uint, startDate string, endDate str
 	startDate = strings.TrimSpace(startDate)
 	endDate = strings.TrimSpace(endDate)
 	if startDate == "" || endDate == "" {
-		return nil, errors.New("date range is required")
+		return nil, &repositories.ValidationError{Code: "DATE_RANGE_REQUIRED"}
 	}
 
 	parsedStart, err := parseDate(startDate)
@@ -129,7 +129,7 @@ func (s *overviewService) GetOverview(userID uint, startDate string, endDate str
 	}
 
 	if parsedStart.After(parsedEnd) {
-		return nil, errors.New("invalid date range")
+		return nil, &repositories.ValidationError{Code: "INVALID_DATE_RANGE"}
 	}
 
 	logs, err := s.repo.FindMoodLogsByDateRange(userID, parsedStart, parsedEnd)
@@ -156,6 +156,7 @@ func calculateDailyMoodAverages(logs []entities.MoodLogEntity, dateRange []strin
 		TotalMood   int
 		TotalLogs   int
 		CauseCounts map[string]int
+		Order       []string
 	}
 
 	dailyMap := map[string]*dailyAccum{}
@@ -167,7 +168,10 @@ func calculateDailyMoodAverages(logs []entities.MoodLogEntity, dateRange []strin
 		}
 		dailyMap[date].TotalMood += log.Mood
 		dailyMap[date].TotalLogs++
-		for _, cause := range splitCauses(log.Causes) {
+		for _, cause := range utils.ParseCauses(log.Causes) {
+			if dailyMap[date].CauseCounts[cause] == 0 {
+				dailyMap[date].Order = append(dailyMap[date].Order, cause)
+			}
 			dailyMap[date].CauseCounts[cause]++
 		}
 	}
@@ -185,13 +189,11 @@ func calculateDailyMoodAverages(logs []entities.MoodLogEntity, dateRange []strin
 		}
 
 		causes := make([]DailyCauseDistribution, 0, len(accum.CauseCounts))
-		for cause, count := range accum.CauseCounts {
+		for _, cause := range accum.Order {
+			count := accum.CauseCounts[cause]
 			causes = append(causes, DailyCauseDistribution{Cause: cause, Count: count})
 		}
-		sort.Slice(causes, func(i, j int) bool {
-			if causes[i].Count == causes[j].Count {
-				return causes[i].Cause < causes[j].Cause
-			}
+		sort.SliceStable(causes, func(i, j int) bool {
 			return causes[i].Count > causes[j].Count
 		})
 
@@ -222,12 +224,16 @@ func calculateMoodDistribution(logs []entities.MoodLogEntity) []MoodDistribution
 func createMoodNotes(logs []entities.MoodLogEntity) []MoodNote {
 	result := make([]MoodNote, 0, len(logs))
 	for _, log := range logs {
+		var note string
+		if log.Note != nil {
+			note = *log.Note
+		}
 		result = append(result, MoodNote{
 			ID:        log.ID,
 			Date:      formatDate(log.CreatedAt),
 			Mood:      log.Mood,
-			Note:      log.Note,
-			Causes:    splitCauses(log.Causes),
+			Note:      note,
+			Causes:    utils.ParseCauses(log.Causes),
 			CreatedAt: log.CreatedAt.Format(time.RFC3339),
 		})
 	}
@@ -236,10 +242,12 @@ func createMoodNotes(logs []entities.MoodLogEntity) []MoodNote {
 
 func calculateCauseSummaries(logs []entities.MoodLogEntity) []CauseSummary {
 	causeMoodCounts := map[string]map[int]int{}
+	var order []string
 
 	for _, log := range logs {
-		for _, cause := range splitCauses(log.Causes) {
+		for _, cause := range utils.ParseCauses(log.Causes) {
 			if causeMoodCounts[cause] == nil {
+				order = append(order, cause)
 				causeMoodCounts[cause] = map[int]int{}
 			}
 			causeMoodCounts[cause][log.Mood]++
@@ -247,7 +255,8 @@ func calculateCauseSummaries(logs []entities.MoodLogEntity) []CauseSummary {
 	}
 
 	result := make([]CauseSummary, 0, len(causeMoodCounts))
-	for cause, moodCounts := range causeMoodCounts {
+	for _, cause := range order {
+		moodCounts := causeMoodCounts[cause]
 		total := 0
 		breakdown := make([]MoodDistribution, 0, 5)
 		for _, mood := range []int{1, 2, 3, 4, 5} {
@@ -262,34 +271,20 @@ func calculateCauseSummaries(logs []entities.MoodLogEntity) []CauseSummary {
 		})
 	}
 
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].TotalCount == result[j].TotalCount {
-			return result[i].Cause < result[j].Cause
-		}
+	sort.SliceStable(result, func(i, j int) bool {
 		return result[i].TotalCount > result[j].TotalCount
 	})
 
 	return result
 }
 
-func splitCauses(causes string) []string {
-	if causes == "" {
-		return []string{}
-	}
-	raw := strings.Split(causes, ",")
-	result := make([]string, 0, len(raw))
-	for _, c := range raw {
-		if c = strings.TrimSpace(c); c != "" {
-			result = append(result, c)
-		}
-	}
-	return result
-}
+// Journal dates are calendar days in Thailand, independent of the server timezone.
+var JournalZone = time.FixedZone("ICT", 7*60*60)
 
 func createMonthDateRange(month string) (time.Time, time.Time, error) {
-	start, err := time.Parse("2006-01", month)
+	start, err := time.ParseInLocation("2006-01", month, JournalZone)
 	if err != nil {
-		return time.Time{}, time.Time{}, errors.New("invalid month format")
+		return time.Time{}, time.Time{}, &repositories.ValidationError{Code: "INVALID_MONTH_FORMAT"}
 	}
 	return start, start.AddDate(0, 1, -1), nil
 }
@@ -303,7 +298,7 @@ func createDateRange(start, end time.Time) []string {
 }
 
 func parseDate(value string) (time.Time, error) {
-	t, err := time.Parse("2006-01-02", value)
+	t, err := time.ParseInLocation("2006-01-02", value, JournalZone)
 	if err != nil {
 		return time.Time{}, ErrInvalidDateFormat
 	}
@@ -311,5 +306,5 @@ func parseDate(value string) (time.Time, error) {
 }
 
 func formatDate(value time.Time) string {
-	return value.Format("2006-01-02")
+	return value.In(JournalZone).Format("2006-01-02")
 }

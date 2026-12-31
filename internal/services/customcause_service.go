@@ -30,7 +30,7 @@ func (s *customCauseService) CreateCause(cause *entities.CustomCauseEntity) erro
 	}
 
 	if cause.Name == "" {
-		return errors.New("cause name is required")
+		return &repositories.ValidationError{Code: "MISSING_NAME"}
 	}
 
 	return s.repo.Create(cause)
@@ -63,7 +63,7 @@ func (s *customCauseService) UpdateCause(cause *entities.CustomCauseEntity) erro
 	}
 
 	if cause.Name == "" {
-		return errors.New("cause name is required")
+		return &repositories.ValidationError{Code: "MISSING_NAME"}
 	}
 
 	return s.repo.Update(cause)

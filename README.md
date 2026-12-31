@@ -10,7 +10,7 @@ Moodly is a RESTful backend service built with **Go**, **Gin**, **GORM**, and **
 - **Web Framework:** Gin (`github.com/gin-gonic/gin`)
 - **ORM & Database:** GORM (`gorm.io/gorm`) with SQLite (`gorm.io/driver/sqlite`) for local development and PostgreSQL `17` in Docker Compose
 - **Cache & Rate Limiting:** Redis (`github.com/redis/go-redis/v9`)
-- **Authentication:** JWT (`github.com/golang-jwt/jwt/v5`, HS256) + bcrypt + Google OAuth linking
+- **Authentication:** JWT (`github.com/golang-jwt/jwt/v5`, HS256) + bcrypt
 - **Messaging:** Kafka (`github.com/segmentio/kafka-go`)
 - **API Docs:** Swagger (`swaggo/swag`, `swaggo/gin-swagger`)
 - **Containerization:** Docker & Docker Compose
@@ -30,7 +30,7 @@ internal/
   controllers/                   # HTTP handlers & request/response DTOs
   services/                      # Business logic & validation
   domain/
-    entities/                    # Core domain models (User, OAuthAccount, MoodLog, CustomCause)
+    entities/                    # Core domain models (User, MoodLog, CustomCause)
     repositories/                # Repository interfaces
   repositoriesimpl/              # GORM + Redis repository implementations
   middlewares/                   # JWT Bearer authentication middleware
@@ -66,7 +66,7 @@ All repository read paths implement a uniform **Cache-Aside** pattern with a `10
 
 | Repository | Cache Key Pattern | Invalidation Trigger |
 | :--- | :--- | :--- |
-| `AuthRepositoryImpl` | `auth:user:email:<email>`, `auth:oauth:<provider>:<account_id>` | `CreateUser` clears user email key |
+| `AuthRepositoryImpl` | `auth:user:email:<email>` | `CreateUser` clears user email key |
 | `CustomCauseRepositoryImpl` | `custom_causes:user:<user_id>` | `Create`, `Update`, `Delete` |
 | `MoodLogRepository` | `mood_logs:user:<user_id>:date:<YYYY-MM-DD>` | `CreateMoodLog`, `UpdateMoodLog`, `DeleteMoodLog` |
 | `InsightRepositoryImpl` | `insights:user:<user_id>:all`, `insights:user:<user_id>:date:<YYYY-MM-DD>` | Invalidated together with `MoodLogRepository` mutations |
@@ -87,19 +87,28 @@ Swagger UI is available at: `GET /swagger/index.html`
 
 Protected endpoints require header: `Authorization: Bearer <token>`
 
+### Journal API compatibility
+
+The four groups below (`mood-logs`, `custom-causes`, `insights`, `overview`) also accept the prefix `/api`. Both paths return `{ "status": 200, "data": ..., "code": 200 }`. On failure, both numbers equal the HTTP status and `data.error` contains a code such as `NOT_FOUND`. Use the JWT returned by `/auth/login`. NextAuth cookies and Prisma IDs are not imported.
+
+Journal records use string IDs, camelCase fields and a `causes` array. For example, send `{"mood":4,"causes":["study"],"note":"done","createdAt":"2024-04-01T19:00:00+07:00"}`. The optional timestamp defaults to the current time. The Next.js-compatible `/api` create endpoint interprets the supplied calendar and clock fields as Thai local time, including local timestamps serialized with a trailing Z by the original client. The unprefixed endpoint respects the RFC 3339 offset. Journal days use UTC+7.
+
+**Upgrade:** Back up the SQLite database before running `make migrate`. This adds streak storage and a unique index on each user's custom cause names. Resolve any duplicate names per user before migrating. No historical streaks are backfilled. The first new log starts a streak. Same-day or earlier entries leave it unchanged. The next consecutive day increments it and a gap resets the current run. Deletes do not recalculate streaks.
+
+**Deleting a custom cause also deletes that user's entire mood records containing that exact cause**, including records with multiple causes. Renaming a cause replaces only the matching names in that user's records. Each operation uses one transaction.
+
 ### Auth (`/auth`)
 | Method | Endpoint | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/auth/register` | No | Register a new user account |
 | `POST` | `/auth/login` | No | Login with email/password and receive JWT |
-| `POST` | `/auth/oauth/google` | No | Login or link a Google OAuth account |
 
 ### Mood Logs (`/mood-logs`)
 | Method | Endpoint | Auth | Description |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/mood-logs/create-mood-log` | Bearer | Create a mood log (`mood` 1-5, `note`, `causes`) |
-| `GET` | `/mood-logs/get-mood-logs?date=YYYY-MM-DD` | Bearer | Get mood logs for a specific date |
-| `PATCH` | `/mood-logs/update-mood-log/:id` | Bearer | Update an existing mood log |
+| `GET` | `/mood-logs/get-mood-logs?date=YYYY-MM-DD` | Bearer | Filter by date or optional `startDate`, `endDate` and `mood`. The result includes `data`, `total` and `page` |
+| `PUT` or `PATCH` | `/mood-logs/update-mood-log/:id` | Bearer | Update an existing mood log |
 | `DELETE` | `/mood-logs/delete-mood-log/:id` | Bearer | Delete a mood log |
 
 ### Custom Causes (`/custom-causes`)
@@ -108,7 +117,7 @@ Protected endpoints require header: `Authorization: Bearer <token>`
 | `POST` | `/custom-causes/create-custom-cause` | Bearer | Create a custom cause |
 | `GET` | `/custom-causes/get-custom-causes` | Bearer | List user's custom causes |
 | `PATCH` | `/custom-causes/update-custom-cause/:id` | Bearer | Update a custom cause |
-| `DELETE` | `/custom-causes/delete-custom-cause/:id` | Bearer | Delete a custom cause |
+| `DELETE` | `/custom-causes/delete-custom-cause/:id` | Bearer | Delete the cause and matching mood logs |
 
 ### Insights (`/insights`)
 | Method | Endpoint | Auth | Description |
